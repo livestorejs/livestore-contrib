@@ -40,6 +40,9 @@ node capture-ts-client.mjs http://localhost:8787 capture-1 ts-client-session.jso
 ws://localhost:8787/?storeId=<storeId>&transport=ws[&payload=<payload>]
 ```
 
+The query follows the URL as given, as `makeWsSync` builds `${url}?${params}`: a URL with a path
+keeps it (`wss://host/sync?storeId=...`), and a bare origin gets `/`.
+
 - Path is ignored by `makeWorker`/the test worker; only query params matter. `transport=ws`
   is required (`http` would route to the HTTP transport; anything else → 400/not a sync request).
 - `storeId` selects the Durable Object (`idFromName(storeId)`).
@@ -222,7 +225,7 @@ Errors (as `exit.cause[0]` with `_tag:"Fail"`):
 
 ## 8. Rust client checklist
 
-1. Open `ws(s)://host/?storeId=<id>&transport=ws[&payload=<urlenc(urlenc(json))>]`, plus any
+1. Open `<url>?storeId=<id>&transport=ws[&payload=<urlenc(urlenc(json))>]` on the URL's own path, plus any
    auth headers the deployment's `forwardHeaders`/`validatePayload` expects.
 2. Send exactly `{"_tag":"Ping"}`; expect `{"_tag":"Pong"}`. Repeat every ~10 s; reconnect if no Pong in 10 s.
 3. Keep a per-connection request-id counter; route incoming `Chunk`/`Exit` by `requestId`
