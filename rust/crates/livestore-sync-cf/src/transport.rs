@@ -2,16 +2,21 @@
 //! Protocol reference: `contributor-docs/rust/sync-cf-wire-protocol.md`.
 
 use std::collections::HashMap;
+use std::error::Error;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::handshake::client::Request as ClientRequest;
+use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
 
 pub use livestore_core::GlobalEvent;
 pub use livestore_sync::PageInfo;
@@ -296,10 +301,50 @@ impl From<BackendError> for SyncError {
 
 // ---------- client ----------
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ClientOptions {
     pub ping_interval: Duration,
     pub pong_timeout: Duration,
+    /// Headers for each WebSocket upgrade request, such as `Authorization: Bearer <token>`.
+    ///
+    /// The client asks for them before every connect, the first one and each reconnect, so a
+    /// server that admits a client by an upgrade header (the worker's `validatePayload`, or the
+    /// Durable Object's `forwardHeaders`) can close the socket when a token ends, and the
+    /// reconnect carries a fresh one. Unlike the `payload`, the headers stay out of the URL.
+    ///
+    /// When the provider fails or returns a header that is not valid, that connect attempt fails
+    /// with [`SyncError::Socket`] of kind [`SocketErrorKind::Open`], as when the socket cannot
+    /// open. `None`, the default, adds no header.
+    ///
+    /// ```
+    /// # use livestore_sync_cf::transport::{ClientOptions, upgrade_headers};
+    /// # async fn fresh_token() -> std::io::Result<String> { Ok("token".into()) }
+    /// let options = ClientOptions {
+    ///     upgrade_headers: Some(upgrade_headers(|| async {
+    ///         Ok(vec![("authorization".into(), format!("Bearer {}", fresh_token().await?))])
+    ///     })),
+    ///     ..ClientOptions::default()
+    /// };
+    /// ```
+    pub upgrade_headers: Option<UpgradeHeaders>,
+}
+
+/// Gives the headers for one WebSocket upgrade request; see [`ClientOptions::upgrade_headers`].
+pub type UpgradeHeaders = Arc<
+    dyn Fn() -> BoxFuture<'static, Result<Vec<(String, String)>, Box<dyn Error + Send + Sync>>>
+        + Send
+        + Sync,
+>;
+
+/// Wraps an async closure as [`UpgradeHeaders`].
+pub fn upgrade_headers<F, Fut>(f: F) -> UpgradeHeaders
+where
+    F: Fn() -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<Vec<(String, String)>, Box<dyn Error + Send + Sync>>>
+        + Send
+        + 'static,
+{
+    Arc::new(move || Box::pin(f()))
 }
 
 impl Default for ClientOptions {
@@ -307,7 +352,21 @@ impl Default for ClientOptions {
         Self {
             ping_interval: Duration::from_secs(10),
             pong_timeout: Duration::from_secs(10),
+            upgrade_headers: None,
         }
+    }
+}
+
+impl std::fmt::Debug for ClientOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientOptions")
+            .field("ping_interval", &self.ping_interval)
+            .field("pong_timeout", &self.pong_timeout)
+            .field(
+                "upgrade_headers",
+                &self.upgrade_headers.as_ref().map(|_| "<fn>"),
+            )
+            .finish()
     }
 }
 
@@ -343,7 +402,7 @@ pub async fn connect(
 /// # Errors
 ///
 /// [`SyncError::Socket`] with kind `Upgrade` when the server rejects the HTTP upgrade, or `Open`
-/// when the connection cannot be opened.
+/// when the connection cannot be opened or [`ClientOptions::upgrade_headers`] fails.
 ///
 /// # Panics
 ///
@@ -354,16 +413,8 @@ pub async fn connect_with(
     payload: Option<Value>,
     options: ClientOptions,
 ) -> Result<Client, SyncError> {
-    let mut full = format!(
-        "{}/?storeId={}&transport=ws",
-        url.trim_end_matches('/'),
-        encode_uri_component(store_id)
-    );
-    if let Some(p) = &payload {
-        full.push_str("&payload=");
-        full.push_str(&encode_uri_component(&encode_uri_component(&p.to_string())));
-    }
-    let (ws, _) = tokio_tungstenite::connect_async(full.as_str())
+    let request = upgrade_request(url, store_id, payload.as_ref(), &options).await?;
+    let (ws, _) = tokio_tungstenite::connect_async(request)
         .await
         .map_err(|e| match e {
             tokio_tungstenite::tungstenite::Error::Http(_) => {
@@ -765,6 +816,43 @@ impl Inner {
         self.open.send_replace(false);
         let _ = self.out.send(String::new());
     }
+}
+
+/// The upgrade request for the URL, with the headers of [`ClientOptions::upgrade_headers`] when
+/// set. Errors name a header, never its value.
+async fn upgrade_request(
+    url: &str,
+    store_id: &str,
+    payload: Option<&Value>,
+    options: &ClientOptions,
+) -> Result<ClientRequest, SyncError> {
+    let open = |message: String| SyncError::socket(SocketErrorKind::Open, message);
+    let mut full = format!(
+        "{}/?storeId={}&transport=ws",
+        url.trim_end_matches('/'),
+        encode_uri_component(store_id)
+    );
+    if let Some(p) = payload {
+        full.push_str("&payload=");
+        full.push_str(&encode_uri_component(&encode_uri_component(&p.to_string())));
+    }
+    let mut request = full
+        .as_str()
+        .into_client_request()
+        .map_err(|e| open(e.to_string()))?;
+    let Some(provider) = &options.upgrade_headers else {
+        return Ok(request);
+    };
+    let headers = provider()
+        .await
+        .map_err(|e| open(format!("upgrade headers: {e}")))?;
+    for (name, value) in headers {
+        let invalid = |e: &dyn std::fmt::Display| open(format!("upgrade header {name:?}: {e}"));
+        let header = HeaderName::try_from(name.as_str()).map_err(|e| invalid(&e))?;
+        let value = HeaderValue::try_from(value).map_err(|e| invalid(&e))?;
+        request.headers_mut().append(header, value);
+    }
+    Ok(request)
 }
 
 /// `None` for a pure interrupt (normal end of a pull).

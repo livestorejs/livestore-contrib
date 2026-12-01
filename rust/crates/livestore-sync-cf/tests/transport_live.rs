@@ -241,6 +241,7 @@ async fn ping_pong_and_keepalive() {
     let opts = ClientOptions {
         ping_interval: Duration::from_millis(200),
         pong_timeout: Duration::from_secs(2),
+        ..ClientOptions::default()
     };
     let c = connect_with(&url, &store_id("ping"), None, opts)
         .await
