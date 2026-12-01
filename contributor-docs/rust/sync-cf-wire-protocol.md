@@ -52,7 +52,8 @@ ws://localhost:8787/?storeId=<storeId>&transport=ws[&payload=<payload>]
   the upgrade request (reject → HTTP error, no upgrade). The DO may also be configured with
   `forwardHeaders` (e.g. `cookie`, `authorization`) which are captured from the **upgrade
   request headers** and handed to `onPush`/`onPull`. So: put the token in `payload` and/or
-  in upgrade headers, depending on the app. The test worker checks nothing.
+  in upgrade headers (Rust: `ClientOptions::upgrade_headers`), depending on the app. The test
+  worker checks nothing.
 - No subprotocol, no handshake message. The connection is usable immediately after the
   upgrade. All frames are **text** frames containing one JSON value.
 - The DO uses WebSocket hibernation; this is invisible to the client except as noted in §6.

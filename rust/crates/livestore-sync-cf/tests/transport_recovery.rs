@@ -148,6 +148,7 @@ async fn a_live_pull_can_remain_idle_after_catch_up_without_reconnecting() {
         ClientOptions {
             ping_interval: Duration::from_millis(100),
             pong_timeout: Duration::from_secs(5),
+            ..ClientOptions::default()
         },
     );
     let b = make_backend(&ctor, &unique("rpc-idle"), None).await;
