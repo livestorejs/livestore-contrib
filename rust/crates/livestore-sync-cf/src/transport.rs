@@ -354,15 +354,7 @@ pub async fn connect_with(
     payload: Option<Value>,
     options: ClientOptions,
 ) -> Result<Client, SyncError> {
-    let mut full = format!(
-        "{}/?storeId={}&transport=ws",
-        url.trim_end_matches('/'),
-        encode_uri_component(store_id)
-    );
-    if let Some(p) = &payload {
-        full.push_str("&payload=");
-        full.push_str(&encode_uri_component(&encode_uri_component(&p.to_string())));
-    }
+    let full = sync_url(url, store_id, payload.as_ref(), "ws");
     let (ws, _) = tokio_tungstenite::connect_async(full.as_str())
         .await
         .map_err(|e| match e {
@@ -785,6 +777,28 @@ fn to_value<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).expect("wire type serializes")
 }
 
+/// The URL a client opens for a store: the URL as given, then the store's query, as the
+/// TypeScript client builds `${url}?${params}`. A URL with a path keeps it, so a sync route
+/// mounted at `/sync` is reached at `/sync`. A bare origin gets the path `/`.
+pub(crate) fn sync_url(
+    url: &str,
+    store_id: &str,
+    payload: Option<&Value>,
+    transport: &str,
+) -> String {
+    let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let slash = if after_scheme.contains('/') { "" } else { "/" };
+    let mut full = format!(
+        "{url}{slash}?storeId={}&transport={transport}",
+        encode_uri_component(store_id)
+    );
+    if let Some(p) = payload {
+        full.push_str("&payload=");
+        full.push_str(&encode_uri_component(&encode_uri_component(&p.to_string())));
+    }
+    full
+}
+
 /// JS `encodeURIComponent`.
 pub(crate) fn encode_uri_component(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -808,6 +822,40 @@ mod tests {
         assert_eq!(
             encode_uri_component(&encode_uri_component(&json)),
             "%257B%2522authToken%2522%253A%2522insecure-token%2522%257D"
+        );
+    }
+
+    #[test]
+    fn a_bare_origin_gets_the_root_path() {
+        assert_eq!(
+            sync_url("ws://localhost:8787", "s1", None, "ws"),
+            "ws://localhost:8787/?storeId=s1&transport=ws"
+        );
+        assert_eq!(
+            sync_url("ws://localhost:8787/", "s1", None, "ws"),
+            "ws://localhost:8787/?storeId=s1&transport=ws"
+        );
+    }
+
+    #[test]
+    fn a_url_with_a_path_keeps_it() {
+        assert_eq!(
+            sync_url("wss://example.com/sync", "s1", None, "ws"),
+            "wss://example.com/sync?storeId=s1&transport=ws"
+        );
+        assert_eq!(
+            sync_url("https://example.com/api/sync/", "s1", None, "http"),
+            "https://example.com/api/sync/?storeId=s1&transport=http"
+        );
+    }
+
+    #[test]
+    fn the_payload_follows_the_store_query() {
+        let payload = serde_json::json!({"authToken": "insecure-token"});
+        assert_eq!(
+            sync_url("wss://example.com/sync", "s 1", Some(&payload), "ws"),
+            "wss://example.com/sync?storeId=s%201&transport=ws\
+             &payload=%257B%2522authToken%2522%253A%2522insecure-token%2522%257D"
         );
     }
 }

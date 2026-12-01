@@ -53,17 +53,7 @@ impl Default for HttpSyncOptions {
 pub fn make_http_sync(url: &str, options: HttpSyncOptions) -> SyncBackendConstructor {
     let url = url.to_owned();
     constructor(move |args| {
-        let mut endpoint = format!(
-            "{}/?storeId={}&transport=http",
-            url.trim_end_matches('/'),
-            transport::encode_uri_component(&args.store_id)
-        );
-        if let Some(p) = &args.payload {
-            endpoint.push_str("&payload=");
-            endpoint.push_str(&transport::encode_uri_component(
-                &transport::encode_uri_component(&p.to_string()),
-            ));
-        }
+        let endpoint = transport::sync_url(&url, &args.store_id, args.payload.as_ref(), "http");
         let backend = Arc::new(Inner {
             url: url.clone(),
             endpoint,
