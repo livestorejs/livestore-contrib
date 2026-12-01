@@ -300,6 +300,26 @@ impl From<BackendError> for SyncError {
 pub struct ClientOptions {
     pub ping_interval: Duration,
     pub pong_timeout: Duration,
+    /// How long one connect may take to open the socket: the TCP connection, TLS and the
+    /// WebSocket upgrade. A connect that has not opened by then fails with
+    /// [`SyncError::Socket`] of kind `Open`, as a socket that cannot open does, and the backend
+    /// tries again on its backoff. `None`, the default, waits as long as the connect takes.
+    ///
+    /// The ping and pong times bound the socket once it is open. This bounds the open itself, so
+    /// a server that takes the connection and never answers the upgrade does not hold the
+    /// client.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use livestore_sync_cf::transport::ClientOptions;
+    ///
+    /// let options = ClientOptions {
+    ///     connect_timeout: Some(Duration::from_secs(30)),
+    ///     ..ClientOptions::default()
+    /// };
+    /// assert_eq!(options.connect_timeout, Some(Duration::from_secs(30)));
+    /// ```
+    pub connect_timeout: Option<Duration>,
 }
 
 impl Default for ClientOptions {
@@ -307,6 +327,7 @@ impl Default for ClientOptions {
         Self {
             ping_interval: Duration::from_secs(10),
             pong_timeout: Duration::from_secs(10),
+            connect_timeout: None,
         }
     }
 }
@@ -363,14 +384,7 @@ pub async fn connect_with(
         full.push_str("&payload=");
         full.push_str(&encode_uri_component(&encode_uri_component(&p.to_string())));
     }
-    let (ws, _) = tokio_tungstenite::connect_async(full.as_str())
-        .await
-        .map_err(|e| match e {
-            tokio_tungstenite::tungstenite::Error::Http(_) => {
-                SyncError::socket(SocketErrorKind::Upgrade, e.to_string())
-            }
-            e => SyncError::socket(SocketErrorKind::Open, e.to_string()),
-        })?;
+    let ws = open_socket(&full, options.connect_timeout).await?;
     let (mut sink, mut source) = ws.split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
 
@@ -783,6 +797,33 @@ pub(crate) fn cause_to_error(cause: Vec<CauseReason>) -> Option<SyncError> {
 
 fn to_value<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).expect("wire type serializes")
+}
+
+/// Opens the WebSocket at the full URL, within `limit` where one is set.
+async fn open_socket(
+    url: &str,
+    limit: Option<Duration>,
+) -> Result<
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
+    SyncError,
+> {
+    let connect = tokio_tungstenite::connect_async(url);
+    let connected = match limit {
+        Some(limit) => tokio::time::timeout(limit, connect).await.map_err(|_| {
+            SyncError::socket(
+                SocketErrorKind::Open,
+                format!("the socket did not open within {limit:?}"),
+            )
+        })?,
+        None => connect.await,
+    };
+    let (ws, _) = connected.map_err(|e| match e {
+        tokio_tungstenite::tungstenite::Error::Http(_) => {
+            SyncError::socket(SocketErrorKind::Upgrade, e.to_string())
+        }
+        e => SyncError::socket(SocketErrorKind::Open, e.to_string()),
+    })?;
+    Ok(ws)
 }
 
 /// JS `encodeURIComponent`.
