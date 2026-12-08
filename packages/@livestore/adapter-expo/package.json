@@ -13,7 +13,10 @@
   "name": "@livestore/adapter-expo",
   "version": "0.5.1",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/polyfill.ts",
+    "./dist/polyfill.js"
+  ],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

@@ -32,6 +32,9 @@ export default packageJson(
   {
     name: '@livestore/adapter-expo',
     ...livestorePackageDefaults,
+    // `polyfill.ts` patches `Array.prototype.toSorted` for Hermes. Bundlers that
+    // honor `sideEffects` (Expo's tree shaking) would otherwise drop its import.
+    sideEffects: ['./src/polyfill.ts', './dist/polyfill.js'],
     exports: {
       '.': './src/index.ts',
     },
