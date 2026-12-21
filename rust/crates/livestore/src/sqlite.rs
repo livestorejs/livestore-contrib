@@ -167,11 +167,17 @@ impl SqliteDbWrapper {
         )
         .entered();
         let key = QueryCache::key(sql, binds);
-        if let Some(hit) = lock(&self.cache).get(&key) {
-            span.record("sql.rowsCount", hit.len())
-                .record("sql.cached", true);
-            return Ok(hit);
-        }
+        // The cache's generation before the select: a write that invalidates after the select read
+        // its rows moves it, and the rows are then not kept, so they never outlive the write.
+        let generation = {
+            let cache = lock(&self.cache);
+            if let Some(hit) = cache.get(&key) {
+                span.record("sql.rowsCount", hit.len())
+                    .record("sql.cached", true);
+                return Ok(hit);
+            }
+            cache.generation
+        };
         let start = Instant::now();
         let rows = {
             let conn = self.conn.lock();
@@ -191,7 +197,7 @@ impl SqliteDbWrapper {
         let tables = queried_tables
             .cloned()
             .unwrap_or_else(|| self.tables_used(sql));
-        lock(&self.cache).set(tables, key, rows.clone());
+        lock(&self.cache).set_since(generation, tables, key, rows.clone());
         self.record_frame(start);
         Ok(rows)
     }
@@ -271,7 +277,7 @@ impl SqliteDbWrapper {
 
     /// Drops every cached result (rollbacks bypass statement-level invalidation).
     pub fn clear_cache(&self) {
-        *lock(&self.cache) = QueryCache::default();
+        lock(&self.cache).clear();
     }
 
     /// # Errors
@@ -336,9 +342,15 @@ impl Changeset<'_> {
 }
 
 /// Results keyed by statement and binds, invalidated by the tables they read.
+///
+/// `generation` counts the invalidations and clears. A select reads it before it runs and keeps
+/// its rows only where it has not moved since: the connection is released between the select and
+/// the keep, so a write on another thread can run and invalidate in between, and rows kept after
+/// that would stay in the cache, stale, until the next write to their tables.
 #[derive(Default)]
 struct QueryCache {
     entries: HashMap<String, (TableSet, Vec<Row>)>,
+    generation: u64,
 }
 
 impl QueryCache {
@@ -353,12 +365,22 @@ impl QueryCache {
         self.entries.get(key).map(|(_, rows)| rows.clone())
     }
 
-    fn set(&mut self, tables: TableSet, key: String, rows: Vec<Row>) {
-        self.entries.insert(key, (tables, rows));
+    /// Keeps `rows`, read by a select that began at `generation`, unless the cache was invalidated
+    /// or cleared since.
+    fn set_since(&mut self, generation: u64, tables: TableSet, key: String, rows: Vec<Row>) {
+        if self.generation == generation {
+            self.entries.insert(key, (tables, rows));
+        }
     }
 
     fn invalidate(&mut self, tables: &TableSet) {
+        self.generation = self.generation.wrapping_add(1);
         self.entries.retain(|_, (used, _)| used.is_disjoint(tables));
+    }
+
+    fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.entries.clear();
     }
 
     /// Statements that never change user data (savepoints, transactions, pragmas).
