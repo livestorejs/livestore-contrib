@@ -1,6 +1,5 @@
 import {
   bashShellDefaults,
-  defaultActionlintConfig,
   githubWorkflow,
   livestoreContribSetupSteps,
   namespaceRunner,
@@ -15,16 +14,15 @@ const paths = [
   'devenv.nix',
   'devenv.yaml',
   'devenv.lock',
-  'megarepo.kdl',
-  'megarepo.lock',
+  // The core submodule pin (a gitlink change shows up as this path).
+  'repos/livestore',
 ]
 
 // Cached build scripts embed Nix runtime paths; even fallback restores must use the same toolchain.
-const toolchainHash = "${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock', 'megarepo.lock') }}"
+const toolchainHash = "${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock') }}"
 
 export default githubWorkflow({
   name: 'rust',
-  actionlint: defaultActionlintConfig,
   on: {
     push: { branches: ['main'], paths },
     pull_request: { paths },

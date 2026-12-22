@@ -1,14 +1,13 @@
 import { prSnapshotAttestationPredicateType, releaseTopologyPath } from '../../genie/pr-snapshot-paths.ts'
 import {
   bashShellDefaults,
-  defaultActionlintConfig,
   githubWorkflow,
   livestoreContribSetupSteps,
   namespaceRunner,
   nixDiagnosticsArtifactStep,
   runDevenvTasksBefore,
 } from '../../genie/repo.ts'
-import { prSnapshotForeignEventGuard, prSnapshotReleaseJobs } from '../../repos/effect-utils/genie/ci-workflow.ts'
+import { prSnapshotForeignEventGuard, prSnapshotReleaseJobs } from '../../repos/livestore/genie/lib/pr-snapshot.ts'
 
 const withNixDiagnosticsOnFailure = (steps: unknown[]) => [...steps, nixDiagnosticsArtifactStep()]
 
@@ -21,7 +20,6 @@ const prSnapshot = prSnapshotReleaseJobs({
 
 export default githubWorkflow({
   name: 'Release',
-  actionlint: defaultActionlintConfig,
 
   on: {
     workflow_dispatch: {
@@ -38,7 +36,7 @@ export default githubWorkflow({
          * because it already declares `npm_tag` for its own release jobs.
          *
          * Remove once the factory stops sending an input it does not declare
-         * (overengineeringstudio/effect-utils#1091).
+         * (core's `genie/lib/pr-snapshot.ts`).
          */
         npm_tag: {
           description: 'Unused by contrib; declared so the factory-issued promotion dispatch is accepted',
@@ -127,11 +125,7 @@ export default githubWorkflow({
         {
           name: 'Select snapshot versions',
           run: `set -euo pipefail
-core_sha="$(jq -r '.members.livestore.commit' megarepo.lock)"
-if [ -z "$core_sha" ] || [ "$core_sha" = "null" ]; then
-  echo "megarepo.lock is missing members.livestore.commit" >&2
-  exit 1
-fi
+core_sha="$(git rev-parse HEAD:repos/livestore)"
 contrib_sha="$(git rev-parse HEAD)"
 echo "GIT_SHA=$contrib_sha" >> "$GITHUB_ENV"
 echo "LIVESTORE_CORE_GIT_SHA=$core_sha" >> "$GITHUB_ENV"

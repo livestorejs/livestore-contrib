@@ -19,7 +19,7 @@ COPY . .
 # Containers install the repository pin; host-native setup requires that exact pnpm on PATH.
 RUN npm install --global "$(bun -e 'console.log(require("./package.json").packageManager)')"
 
-# The same host-native bootstrap owns tool checks, exact core materialization, and install.
+# The same host-native bootstrap owns tool checks, the core submodule check, and install.
 RUN ./scripts/minimal-setup.sh
 
 RUN pnpm --dir packages/@livestore/solid exec tsc -b ../../../tsconfig.emit.json --pretty false

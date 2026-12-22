@@ -18,8 +18,9 @@ and [requirements R02-R06](https://github.com/livestorejs/livestore/blob/main/co
 devenv shell
 ```
 
-Shell entry prepares the locked composed workspace, dependencies, and generated
-sources. TypeScript and repository validation remain explicit. For reproducible
+Shell entry checks out the pinned core submodule (`repos/livestore`) when it is
+missing and installs dependencies. On a fresh clone the first entry checks out
+core; re-enter the shell once so it picks up core's pinned pnpm. TypeScript and repository validation remain explicit. For reproducible
 preparation without entering an interactive shell, run:
 
 ```bash
@@ -31,14 +32,17 @@ devenv tasks run setup:strict --mode before
 | Task | Command |
 | --- | --- |
 | Run the full repository check | `devenv tasks run check:all --mode before` |
+| Run the fast development check | `devenv tasks run check:quick --mode before` |
+| Regenerate generated projections | `devenv tasks run genie:run --mode before` |
 | Check generated projections | `devenv tasks run genie:check --mode before` |
-| Check composed source state | `devenv tasks run mr:check --mode before` |
+| Check the core submodule pin | `devenv tasks run submodule:check --mode before` |
 
-Only refresh remote refs and rewrite `megarepo.lock` when intentionally moving
-the composed dependency graph:
+Move the core pin only intentionally, and commit the `repos/livestore` gitlink
+together with the regenerated files and lockfile:
 
 ```bash
-mr fetch --apply
+git -C repos/livestore fetch origin <sha> && git -C repos/livestore checkout <sha>
+devenv tasks run genie:run pnpm:install --mode before
 ```
 
 For ordinary TypeScript work that does not require these capabilities, prefer

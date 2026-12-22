@@ -60,6 +60,16 @@ const rootWorkspaceExtraFields = {
     format: 'oxfmt .',
     lint: 'oxlint --import-plugin',
   },
+  /**
+   * Repo-wide CLI tools are plain npm devDependencies (the same versions core pins), so the Nix dev
+   * shell and the Minimal Setup run the exact same lockfile-pinned binaries.
+   */
+  devDependencies: {
+    '@effect/tsgo': '0.46.0',
+    oxfmt: '0.75.0',
+    oxlint: '1.82.0',
+    'oxlint-tsgolint': '7.0.2001',
+  },
 } as const
 
 const rootWorkspaceWithScripts = {
@@ -81,6 +91,7 @@ const rootWorkspaceWithScripts = {
           ...generated.scripts,
           ...rootWorkspaceExtraFields.scripts,
         },
+        devDependencies: rootWorkspaceExtraFields.devDependencies,
       },
       null,
       2,

@@ -107,7 +107,7 @@ above), `refines:` target resolution, relative-link integrity, spec `Status`
 headers, absence of contrib-local `vision.md` files and empty companion dirs,
 decision-record shape, and the maturity vocabulary — and adds the
 **cross-repo** half: a `refines:` marker may
-target a core `LS.*` ID, resolved against the megarepo-pinned core intent layer
+target a core `LS.*` ID, resolved against the submodule-pinned core intent layer
 at `repos/livestore/context/`. When the pinned core rev predates the intent
 layer, the cross-repo half is skipped with a logged notice (the LSC-local checks
 still run); it activates once contrib pins a core rev carrying `context/`.

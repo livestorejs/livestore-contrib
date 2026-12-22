@@ -4,7 +4,12 @@
 node_modules
 .pnpm-home
 .pnpm-store
-repos
+# The core submodule is part of the build context (minimal-setup.sh needs it), minus its git
+# pointer and local state.
+repos/livestore/.git
+repos/livestore/.devenv*
+repos/livestore/.direnv
+repos/livestore/**/node_modules
 **/dist
 **/*.tsbuildinfo
 tmp*

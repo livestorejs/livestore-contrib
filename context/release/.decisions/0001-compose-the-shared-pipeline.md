@@ -24,3 +24,8 @@ rather than a copy that merely looks equivalent.
 
 The validator is emitted from the shared source in both repos, so the rules for
 what constitutes a valid candidate cannot drift apart.
+
+Update (2026-12): `effect-utils` became private, so the factory now lives in
+core's generator library (`genie/lib/pr-snapshot.ts`) and contrib imports it
+through the core submodule. The decision itself, one shared implementation, is
+unchanged.

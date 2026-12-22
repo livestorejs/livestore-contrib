@@ -236,7 +236,7 @@ browser references back Storybook and parity coverage while ignored generated
 ## Core Source Selection
 
 The interactive entrypoint is an outer source launcher: it resolves the
-megarepo materialization, a dependency-compatible Git ref, or an installed
+core submodule checkout, a dependency-compatible Git ref, or an installed
 local LiveStore worktree before spawning the product-importing Scenario CLI.
 Core development exports address TypeScript source, so selection does not imply
 an npm snapshot or `dist` build. Git-ref worktrees reuse the composed install
@@ -344,7 +344,7 @@ defines the contrib Scenario mechanism. Consistent with core decision 0003,
 runner/viewer and this intent home; #1535 adds no Scenario-specific observation
 API.
 
-Draft fork heads are coordination evidence only, not durable megarepo pins.
+Draft fork heads are coordination evidence only, not durable core submodule pins.
 Contrib must repin to the upstream merge of both dependencies, and Effect
 prerelease overrides must be reconciled against that composed core before full
 workspace and browser validation is claimed.

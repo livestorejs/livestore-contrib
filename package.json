@@ -69,5 +69,11 @@
   "scripts": {
     "format": "oxfmt .",
     "lint": "oxlint --import-plugin"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.46.0",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.82.0",
+    "oxlint-tsgolint": "7.0.2001"
   }
 }

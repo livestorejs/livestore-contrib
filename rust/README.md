@@ -22,11 +22,11 @@ Porting references: [`contributor-docs/rust/`](../contributor-docs/rust).
 ## Setup
 
 Run everything from the contrib root inside `devenv shell`. It pins the Rust toolchain and provides
-libiconv (macOS linking). Some tests read files from the megarepo-pinned core
-(`repos/livestore`), so bootstrap it first:
+libiconv (macOS linking). Some tests read files from the pinned core submodule
+(`repos/livestore`), so check it out first:
 
 ```bash
-devenv tasks run mr:bootstrap --mode before     # materializes repos/livestore
+devenv tasks run submodule:init --mode before   # git submodule update --init repos/livestore
 devenv tasks run pnpm:install --mode before     # only for live tests and the TS scripts
 ```
 
@@ -48,7 +48,7 @@ the TodoMVC schema in a temp dir with links to the installed core packages, beca
 directories are not contrib workspace members.
 
 `check:rust` is separate from `check:all`; CI runs it in `.github/workflows/rust.yml` on changes under
-`rust/`, the devenv files, or the megarepo pin.
+`rust/`, the devenv files, or the core submodule pin.
 
 ## Parity with the TypeScript tests
 
@@ -62,7 +62,8 @@ python3 rust/scripts/gen-parity.py --core <core checkout> --refresh  # re-collec
 
 `--refresh` needs a core checkout with its own `pnpm install`: `repos/livestore` only has the packages
 contrib installs, so core's root Vitest config does not load there. The committed list is for core
-`06b50576509984475cca71bea8ea3f243c7650d1` (746 tests, 0 todo), the same commit as the megarepo pin.
+`06b50576509984475cca71bea8ea3f243c7650d1` (746 tests, 0 todo); `repos/livestore` has since moved, so a `--refresh` against the current pin may
+change the list.
 
 ## Fixtures
 

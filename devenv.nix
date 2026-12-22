@@ -1,118 +1,68 @@
 {
   pkgs,
   lib,
-  inputs,
   ...
 }:
 let
-  # Pinned input, not ./repos/effect-utils. The composed checkout is gitignored and can sit at a
-  # different revision than the lock records, and evaluating it made shell entry depend on that drift:
-  # a stale member declared a fixed-output hash that no longer matched, so the shell failed to build
-  # for a reason the committed locks did not describe. Evaluating the pin keeps local entry agreeing
-  # with CI, which composes members fresh at the locked revision.
-  effectUtils = inputs.effect-utils;
-  effectUtilsPackages = effectUtils.packages.${pkgs.system};
-  taskModules = effectUtils.devenvModules.tasks;
-  effectTsgo = effectUtilsPackages.effect-tsgo;
-  pnpmPkg = effectUtils.lib.mkPnpm { inherit pkgs; };
+  # Core is a git submodule at `repos/livestore`; the dev shell reuses its pinned pnpm build.
+  # A fresh clone may not have initialized the submodule yet: the shell then still builds (without
+  # pnpm), `setup:run` initializes the submodule on entry, and the next shell entry picks pnpm up.
+  corePnpmNix = ./repos/livestore/nix/pnpm.nix;
+  coreCheckedOut = builtins.pathExists corePnpmNix;
+  pnpm = import corePnpmNix { inherit pkgs; };
+  git = "${pkgs.git}/bin/git";
 
-  rootPackageJson = builtins.fromJSON (builtins.readFile ./package.json);
-  pnpmPackages = rootPackageJson.workspaces or [ ];
+  # Every task body starts at the repo root so tasks behave the same from any cwd.
+  sh = body: ''
+    set -euo pipefail
+    cd "$DEVENV_ROOT"
+    ${body}
+  '';
 
-  oxlintNpm = effectUtils.lib.mkOxlintNpm {
-    inherit pkgs;
-    bun = pkgs.bun;
-  };
-  oxlintWithPlugins = effectUtils.lib.mkOxlintWithPlugins {
-    inherit pkgs oxlintNpm;
-  };
+  # The lint surface (oxfmt/oxlint walk these and apply their own ignore patterns).
+  lintPaths = lib.concatStringsSep " " [
+    "apps"
+    "packages"
+    "tests/scenarios"
+    ".github"
+    "genie"
+    "release"
+    ".oxfmtrc.json"
+    ".oxlintrc.json"
+    "package.json.genie.ts"
+    "pnpm-workspace.yaml.genie.ts"
+    "tsconfig.check.json.genie.ts"
+    "tsconfig.emit.json.genie.ts"
+  ];
+  # The root config is passed explicitly so its `jsPlugins` (core's vendored rules) always load.
+  oxlint = "oxlint -c .oxlintrc.json --import-plugin";
+  tsgo = ''"$(effect-tsgo get-exe-path)"'';
+  # `tsgo` on PATH (the Discord bot's `check:effect` script, `release/simulate-publish.mjs`) is
+  # Effect's patched tsgo from the root `@effect/tsgo` devDependency.
+  tsgoBin = pkgs.writeShellScriptBin "tsgo" ''
+    if ! command -v effect-tsgo >/dev/null; then
+      echo "tsgo: effect-tsgo is not installed; run: devenv tasks run pnpm:install" >&2
+      exit 127
+    fi
+    # Resolve from the repo root, where the root install provides the TypeScript binary it patches.
+    exec "$(cd "''${DEVENV_ROOT:?}" && effect-tsgo get-exe-path)" "$@"
+  '';
+
+  # Initialize the core submodule when it is missing. An existing checkout is left alone, so a
+  # deliberately moved core checkout is never reset; `submodule:check` reports drift instead.
+  initCoreSubmodule = "if [ ! -e repos/livestore/.git ]; then ${git} submodule update --init repos/livestore; fi";
 in
 {
-  imports = [
-    inputs.playwright.devenvModules.default
-    taskModules.genie
-    # gh:apply-labels / gh:check-labels — reconcile .github/labels.json with live labels.
-    (taskModules.gh-labels { repo = "livestorejs/livestore-contrib"; })
-    (taskModules.megarepo {
-      syncAll = false;
-      bootstrapMembers = [
-        "effect-utils"
-        "livestore"
-      ];
-    })
-    (taskModules.pnpm {
-      packages = pnpmPackages;
-      installAfter = [ "mr:bootstrap" ];
-      inherit pnpmPkg;
-    })
-    (taskModules.clean { packages = pnpmPackages; })
-    (
-      { config, ... }:
-      let
-        lint =
-          (taskModules.lint-oxc {
-          inherit pnpmPkg;
-          lintPaths = [
-            "apps"
-            "packages"
-            "tests/scenarios"
-            ".github"
-            "genie"
-            "release"
-            ".oxfmtrc.json"
-            ".oxlintrc.json"
-            "package.json.genie.ts"
-            "pnpm-workspace.yaml.genie.ts"
-            "tsconfig.check.json.genie.ts"
-            "tsconfig.emit.json.genie.ts"
-          ];
-          geniePatterns = [ "**/*.genie.ts" ];
-          genieCoverageDirs = [ "." ];
-          genieCoverageExcludes = [
-            "examples/"
-            "repos/"
-            "node_modules/"
-          ];
-          denyWarnings = false;
-          })
-            { inherit lib pkgs config; };
-      in
-      lint
-    )
-    (taskModules.check {
-      hasTests = false;
-      hasNixCheck = false;
-      extraChecks = [
-        "ci:quality"
-        "ci:types"
-        "ci:packages"
-        "ci:examples-build"
-        "ci:node"
-        "test:integration:node-sync:allow-flaky"
-        "release:surface:check"
-        "release:snapshot:dryrun"
-      ];
-    })
-    (taskModules.setup {
-      requiredTasks = [ ];
-      optionalTasks = [
-        "genie:run"
-        "mr:check"
-      ];
-    })
-  ];
-
   packages = [
     pkgs.bun
-    effectTsgo
     pkgs.nodejs_24
-    oxlintWithPlugins
-    pkgs.oxfmt
-    effectUtilsPackages.genie
-    effectUtilsPackages.megarepo
-    pkgs.tsgolint
     pkgs.jq
+    pkgs.git
+    tsgoBin
+    pkgs.nixfmt
+    pkgs.deadnix
   ]
+  ++ lib.optionals coreCheckedOut [ pnpm ]
   ++ lib.optionals pkgs.stdenv.isDarwin [ pkgs.libiconv ];
 
   # Rust client (`rust/`): toolchain pinned here; macOS linking needs libiconv.
@@ -130,97 +80,249 @@ in
   };
 
   env = {
-    MEGAREPO_SKIP_MEMBERS = "effect-utils,livestore";
+    # nixpkgs' Playwright browsers; keep `@playwright/test` (catalog) on the same version as
+    # `pkgs.playwright-driver` so the browser revisions match.
+    PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers.override { withWebkit = false; };
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
     PUPPETEER_SKIP_DOWNLOAD = "1";
     # rusqlite's `session` feature generates SQLite bindings with bindgen, which needs libclang.
     LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
   };
 
-  tasks."lint:check".after = lib.mkForce [
-    "lint:check:format"
-    "lint:check:oxlint"
-    "lint:check:genie"
-    "lint:check:genie:coverage"
-    "lint:check:lockfile"
-  ];
-  # The current mr CLI accepts one --only value per invocation. Keep the
-  # bootstrap contract local until the shared effect-utils task module handles
-  # multi-member bootstrap with the current CLI parser.
-  tasks."mr:bootstrap".exec = lib.mkForce ''
-    set -euo pipefail
-    if [ ! -f ./megarepo.kdl ] && [ ! -f ./megarepo.json ]; then
-      exit 0
-    fi
-
-    mr apply --only effect-utils
-    mr apply --only livestore
-
-    # pnpm omits lockfile importers for workspace members under symlinked
-    # directories. Dereference the pinned core repo after megarepo apply so the
-    # contrib install root can own the materialized core package closure.
-    if [ -L repos/livestore ]; then
-      livestore_target="$(readlink -f repos/livestore)"
-      tmp_dir="$(mktemp -d repos/.livestore-real.XXXXXX)"
-      cp -a --reflink=auto "$livestore_target"/. "$tmp_dir"/ 2>/dev/null || cp -a "$livestore_target"/. "$tmp_dir"/
-      rm repos/livestore
-      mv "$tmp_dir" repos/livestore
-    fi
-  '';
-  tasks."mr:bootstrap".status = lib.mkForce ''
-    set -euo pipefail
-    if [ ! -f ./megarepo.kdl ] && [ ! -f ./megarepo.json ]; then
-      exit 0
-    fi
-
-    test -d repos/effect-utils
-    test -d repos/livestore
-    test ! -L repos/livestore
+  # Repo-wide JS tools (oxfmt, oxlint, tsgolint, effect-tsgo) are root devDependencies.
+  enterShell = ''
+    export PATH="$DEVENV_ROOT/node_modules/.bin:$PATH"
+    export MONOREPO_ROOT="$PWD/repos"
   '';
 
-  # Keep TypeScript tasks local until contrib adopts Buck TypeScript authority (effect-utils #1343).
+  tasks."submodule:init" = {
+    description = "Check out the pinned core submodule (repos/livestore) when it is missing";
+    exec = sh initCoreSubmodule;
+  };
+  tasks."submodule:check" = {
+    description = "Verify the core submodule checkout matches the committed pin";
+    exec = sh ''
+      pinned="$(${git} rev-parse HEAD:repos/livestore)"
+      actual="$(${git} -C repos/livestore rev-parse HEAD)"
+      if [ "$pinned" != "$actual" ]; then
+        echo "repos/livestore is at $actual but the committed pin is $pinned." >&2
+        echo "Run: git submodule update repos/livestore (or commit the new pin)." >&2
+        exit 1
+      fi
+      echo "repos/livestore matches the committed pin ($pinned)"
+    '';
+    after = [ "submodule:init" ];
+  };
+
+  tasks."pnpm:install" = {
+    description = "Install workspace dependencies (frozen lockfile in CI)";
+    # A no-op install takes a couple of seconds; always running it is cheaper than a cache that
+    # misses deleted node_modules.
+    exec = sh "pnpm install \${CI:+--frozen-lockfile}";
+    after = [ "submodule:init" ];
+  };
+
+  # Runs on shell entry. A failed step must not lock contributors out of the shell they need to fix
+  # it, so it warns instead of failing.
+  tasks."setup:run" = {
+    description = "Check out core and install dependencies on shell entry (non-fatal)";
+    exec = sh ''
+      if [ "''${CI:-}" = "true" ] || [ "''${LIVESTORE_SKIP_SETUP:-}" = "1" ]; then exit 0; fi
+      if ! (${initCoreSubmodule}); then
+        echo "[devenv] core submodule checkout failed; run: git submodule update --init" >&2
+      fi
+      if ! command -v pnpm >/dev/null; then
+        echo "[devenv] core submodule was just checked out; re-enter the shell to get the pinned pnpm" >&2
+        exit 0
+      fi
+      pnpm install || echo "[devenv] pnpm install failed; fix it and rerun: devenv tasks run pnpm:install" >&2
+    '';
+    before = [ "devenv:enterShell" ];
+  };
+  # Prerequisite of every task that needs an installed workspace.
+  tasks."setup:strict" = {
+    description = "Ensure core is checked out and the workspace is installed";
+    exec = "true";
+    after = [ "pnpm:install" ];
+  };
+
+  # Generated config files (`*.genie.ts` -> target), rendered by `genie/generate.ts` on top of
+  # core's generator library; the generator formats JSON/YAML with oxfmt.
+  tasks."genie:run" = {
+    description = "Regenerate config files from their .genie.ts sources";
+    exec = sh "bun genie/generate.ts";
+    after = [ "pnpm:install" ];
+  };
+  tasks."lint:check:genie" = {
+    description = "Check generated config files are up to date";
+    exec = sh "bun genie/generate.ts --check";
+    after = [ "pnpm:install" ];
+  };
+  tasks."genie:check" = {
+    description = "Check generated config files are up to date (alias of lint:check:genie)";
+    exec = "true";
+    after = [ "lint:check:genie" ];
+  };
+  tasks."lint:check:genie:coverage" = {
+    description = "Check every tracked package.json/tsconfig.json has a .genie.ts source";
+    exec = sh ''
+      # Enumerate via git (tracked + untracked-but-not-ignored) instead of walking node_modules.
+      missing=$(
+        {
+          ${git} ls-files -- . ':(exclude)examples/' ':(exclude)repos/' ':(exclude)node_modules/'
+          ${git} ls-files --others --exclude-standard -- . ':(exclude)examples/' ':(exclude)repos/' ':(exclude)node_modules/'
+        } | sort -u | while IFS= read -r f; do
+          case "$f" in
+            package.json | */package.json | tsconfig.json | */tsconfig.json)
+              [ -f "$f.genie.ts" ] || echo "$f"
+              ;;
+          esac
+        done
+      )
+      if [ -n "$missing" ]; then
+        echo "Missing .genie.ts sources for:" >&2
+        echo "$missing" >&2
+        exit 1
+      fi
+      echo "All config files have .genie.ts sources"
+    '';
+  };
+  tasks."lint:check:lockfile" = {
+    description = "Verify pnpm-lock.yaml matches package.json specifiers";
+    exec = sh "pnpm install --lockfile-only --frozen-lockfile --ignore-scripts";
+    after = [ "pnpm:install" ];
+  };
+  tasks."lint:check:format" = {
+    description = "Check formatting with oxfmt";
+    exec = sh "oxfmt --check ${lintPaths}";
+    after = [ "pnpm:install" ];
+  };
+  tasks."lint:fix:format" = {
+    description = "Fix formatting with oxfmt";
+    exec = sh "oxfmt ${lintPaths}";
+    after = [ "pnpm:install" ];
+  };
+  tasks."lint:check:oxlint" = {
+    description = "Lint with oxlint";
+    exec = sh "${oxlint} ${lintPaths}";
+    after = [ "pnpm:install" ];
+  };
+  tasks."lint:fix:oxlint" = {
+    description = "Fix lint issues with oxlint";
+    exec = sh "${oxlint} --fix ${lintPaths}";
+    after = [
+      "pnpm:install"
+      "lint:fix:format"
+    ];
+  };
+  tasks."lint:check" = {
+    description = "Run formatting, lint, generated-file and lockfile checks";
+    exec = "true";
+    after = [
+      "lint:check:format"
+      "lint:check:oxlint"
+      "lint:check:genie"
+      "lint:check:genie:coverage"
+      "lint:check:lockfile"
+    ];
+  };
+  tasks."lint:fix" = {
+    description = "Fix formatting and lint issues";
+    exec = "true";
+    after = [
+      "lint:fix:format"
+      "lint:fix:oxlint"
+    ];
+  };
+  tasks."lint:nix" = {
+    description = "Check Nix formatting and dead code";
+    exec = sh ''
+      ${git} ls-files -z '*.nix' | xargs -0 nixfmt --check
+      ${git} ls-files -z '*.nix' | xargs -0 deadnix --fail
+    '';
+  };
+
+  tasks."check:quick" = {
+    description = "Fast checks for development (type check, lint, workspace shape) without tests";
+    exec = "true";
+    after = [
+      "ts:check"
+      "lint:check"
+      "submodule:check"
+      "workspace:shape-check"
+    ];
+  };
+  tasks."check:all" = {
+    description = "All PR checks (type check, lint, CI aggregates, release dry runs)";
+    exec = "true";
+    after = [
+      "ts:check"
+      "lint:check"
+      "submodule:check"
+      "ci:quality"
+      "ci:types"
+      "ci:packages"
+      "ci:examples-build"
+      "ci:node"
+      "test:integration:node-sync:allow-flaky"
+      "release:surface:check"
+      "release:snapshot:dryrun"
+    ];
+  };
+
+  tasks."build:clean" = {
+    description = "Remove build artifacts (dist, tsbuildinfo)";
+    exec = sh ''
+      find . \( -name node_modules -o -name .git -o -name .devenv -o -name repos \) -prune -o \
+        \( -type d -name dist -o -name '*.tsbuildinfo' \) -print0 |
+        xargs -0 rm -rf
+    '';
+  };
+
+  # TypeScript tasks stay local: contrib type-checks `tsconfig.check.json`, not core's dev solution.
   tasks."ts:check" = {
     after = [
       "genie:run"
       "pnpm:install"
     ];
-    exec = "${effectTsgo}/bin/tsgo --build tsconfig.check.json";
+    exec = sh "${tsgo} --build tsconfig.check.json";
   };
   tasks."ts:check:strict" = {
     after = [
       "genie:run"
       "pnpm:install"
     ];
-    exec = "${effectTsgo}/bin/tsgo --build --force tsconfig.check.json";
+    exec = sh "${tsgo} --build --force tsconfig.check.json";
   };
   tasks."ts:build" = {
     after = [
       "genie:run"
       "pnpm:install"
     ];
-    exec = "${effectTsgo}/bin/tsgo --build tsconfig.check.json";
+    exec = sh "${tsgo} --build tsconfig.check.json";
   };
   tasks."ts:watch" = {
     after = [
       "genie:run"
       "pnpm:install"
     ];
-    exec = "${effectTsgo}/bin/tsgo --build --watch tsconfig.check.json";
+    exec = sh "${tsgo} --build --watch tsconfig.check.json";
   };
   tasks."ts:emit" = {
     after = [
       "genie:run"
       "pnpm:install"
     ];
-    exec = "${effectTsgo}/bin/tsgo --build tsconfig.emit.json --noCheck";
+    exec = sh "${tsgo} --build tsconfig.emit.json --noCheck";
   };
+
   tasks."ci:quality" = {
     description = "Run PR quality checks for contrib";
     after = [
       "genie:check"
       "discord-bot:lint"
       "lint:check"
-      "mr:lock-sync-check"
+      "submodule:check"
       "workspace:shape-check"
     ];
   };
@@ -267,15 +369,16 @@ in
   };
   tasks."discord-bot:ts:check" = {
     description = "Type-check the Discord bot with strict Effect diagnostics";
-    after = [ "discord-bot:install" ];
+    after = [
+      "discord-bot:install"
+      "pnpm:install"
+    ];
     exec = "DEVENV_TASK_PASSTHROUGH=1 pnpm --dir apps/discord-bot check:effect";
   };
   tasks."discord-bot:lint" = {
     description = "Lint the Discord bot with warnings denied and type-aware rules enabled";
     after = [ "discord-bot:install" ];
-    exec = "PATH=${
-      lib.makeBinPath [ pkgs.tsgolint ]
-    }:$PATH DEVENV_TASK_PASSTHROUGH=1 oxlint --import-plugin --deny-warnings --type-aware --tsconfig apps/discord-bot/tsconfig.json apps/discord-bot/src apps/discord-bot/e2e/src apps/discord-bot/cf";
+    exec = "DEVENV_TASK_PASSTHROUGH=1 oxlint --import-plugin --deny-warnings --type-aware --tsconfig apps/discord-bot/tsconfig.json apps/discord-bot/src apps/discord-bot/e2e/src apps/discord-bot/cf";
   };
   tasks."discord-bot:test" = {
     description = "Run the Discord bot unit, integration, and credential-free E2E suites";
@@ -290,7 +393,7 @@ in
     description = "Validate the contrib release workflow surface";
     after = [
       "genie:run"
-      "mr:check"
+      "submodule:check"
     ];
     exec = ''
       set -euo pipefail
@@ -310,7 +413,7 @@ in
       DEVENV_TASK_PASSTHROUGH=1 \
         LIVESTORE_RELEASE_VERSION="$core_version" \
         LIVESTORE_CORE_RELEASE_VERSION="$core_version" \
-        genie --check
+        bun genie/generate.ts --check
 
       node --test release/*.unit.test.mjs
       node release/simulate-publish.mjs
@@ -322,7 +425,7 @@ in
   tasks."release:snapshot:dryrun" = {
     description = "Dry-run a contrib snapshot package publish";
     after = [
-      "mr:check"
+      "submodule:check"
       "pnpm:install"
     ];
     exec = ''
@@ -331,21 +434,21 @@ in
       export DEVENV_TASK_PASSTHROUGH=1
 
       git_sha="''${GIT_SHA:-$(git rev-parse HEAD)}"
-      core_sha="''${LIVESTORE_CORE_GIT_SHA:-$(jq -r '.members.livestore.commit' megarepo.lock)}"
+      core_sha="''${LIVESTORE_CORE_GIT_SHA:-$(git rev-parse HEAD:repos/livestore)}"
       release_version="''${LIVESTORE_RELEASE_VERSION:-0.0.0-snapshot-$git_sha}"
       core_release_version="''${LIVESTORE_CORE_RELEASE_VERSION:-0.0.0-snapshot-$core_sha}"
 
       DEVENV_TASK_PASSTHROUGH=1 \
         LIVESTORE_RELEASE_VERSION="$release_version" \
         LIVESTORE_CORE_RELEASE_VERSION="$core_release_version" \
-        genie --writeable
+        bun genie/generate.ts
       node release/simulate-publish.mjs --version "$release_version" --core-version "$core_release_version" --dry-run
     '';
   };
   tasks."release:snapshot:pack:git-sha" = {
     description = "Pack an exact-SHA contrib snapshot without registry credentials";
     after = [
-      "mr:check"
+      "submodule:check"
       "pnpm:install"
     ];
     exec = ''
@@ -375,7 +478,7 @@ in
 
       DEVENV_TASK_PASSTHROUGH=1 \
         LIVESTORE_RELEASE_VERSION="$release_version" \
-        genie --writeable
+        bun genie/generate.ts
       node release/simulate-publish.mjs \
         --version "$release_version" \
         --core-version "$core_release_version" \
@@ -387,7 +490,7 @@ in
   tasks."release:snapshot:git-sha" = {
     description = "Publish contrib snapshot packages for a git SHA";
     after = [
-      "mr:check"
+      "submodule:check"
       "pnpm:install"
     ];
     exec = ''
@@ -396,7 +499,7 @@ in
       cd "$DEVENV_ROOT"
 
       : "''${GIT_SHA:?GIT_SHA is required}"
-      core_sha="''${LIVESTORE_CORE_GIT_SHA:-$(jq -r '.members.livestore.commit' megarepo.lock)}"
+      core_sha="''${LIVESTORE_CORE_GIT_SHA:-$(git rev-parse HEAD:repos/livestore)}"
       release_version="''${LIVESTORE_RELEASE_VERSION:-0.0.0-snapshot-$GIT_SHA}"
       core_release_version="''${LIVESTORE_CORE_RELEASE_VERSION:-0.0.0-snapshot-$core_sha}"
 
@@ -408,14 +511,14 @@ in
       DEVENV_TASK_PASSTHROUGH=1 \
         LIVESTORE_RELEASE_VERSION="$release_version" \
         LIVESTORE_CORE_RELEASE_VERSION="$core_release_version" \
-        genie --writeable
+        bun genie/generate.ts
       node release/simulate-publish.mjs --version "$release_version" --core-version "$core_release_version" --verify-core --publish
     '';
   };
   tasks."release:dev" = {
     description = "Publish matching contrib and core dev prerelease versions";
     after = [
-      "mr:check"
+      "submodule:check"
       "pnpm:install"
     ];
     exec = ''
@@ -444,12 +547,12 @@ in
       DEVENV_TASK_PASSTHROUGH=1 \
         LIVESTORE_RELEASE_VERSION="$LIVESTORE_RELEASE_VERSION" \
         LIVESTORE_CORE_RELEASE_VERSION="$LIVESTORE_CORE_RELEASE_VERSION" \
-        genie --writeable --defer-validation
+        bun genie/generate.ts
       DEVENV_TASK_PASSTHROUGH=1 pnpm install --no-frozen-lockfile
       DEVENV_TASK_PASSTHROUGH=1 \
         LIVESTORE_RELEASE_VERSION="$LIVESTORE_RELEASE_VERSION" \
         LIVESTORE_CORE_RELEASE_VERSION="$LIVESTORE_CORE_RELEASE_VERSION" \
-        genie --check
+        bun genie/generate.ts --check
       node release/simulate-publish.mjs \
         --version "$LIVESTORE_RELEASE_VERSION" \
         --core-version "$LIVESTORE_CORE_RELEASE_VERSION" \
@@ -462,7 +565,7 @@ in
   tasks."release:stable" = {
     description = "Publish matching contrib and core stable versions";
     after = [
-      "mr:check"
+      "submodule:check"
       "pnpm:install"
     ];
     exec = ''
@@ -478,9 +581,9 @@ in
       stable_semver_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
       [[ "$LIVESTORE_RELEASE_VERSION" =~ $stable_semver_pattern ]]
       test "$LIVESTORE_RELEASE_VERSION" = "$LIVESTORE_CORE_RELEASE_VERSION"
-      DEVENV_TASK_PASSTHROUGH=1 genie --writeable --defer-validation
+      DEVENV_TASK_PASSTHROUGH=1 bun genie/generate.ts
       DEVENV_TASK_PASSTHROUGH=1 pnpm install --no-frozen-lockfile
-      DEVENV_TASK_PASSTHROUGH=1 genie --check
+      DEVENV_TASK_PASSTHROUGH=1 bun genie/generate.ts --check
       node release/simulate-publish.mjs \
         --version "$LIVESTORE_RELEASE_VERSION" \
         --core-version "$LIVESTORE_CORE_RELEASE_VERSION" \
@@ -491,7 +594,7 @@ in
   tasks."release:stable:dryrun" = {
     description = "Pack and dry-run a hypothetical stable contrib release without publishing";
     after = [
-      "mr:check"
+      "submodule:check"
       "pnpm:install"
     ];
     exec = ''
@@ -499,7 +602,7 @@ in
       cd "$DEVENV_ROOT"
       : "''${LIVESTORE_RELEASE_VERSION:?LIVESTORE_RELEASE_VERSION is required}"
       : "''${LIVESTORE_CORE_RELEASE_VERSION:?LIVESTORE_CORE_RELEASE_VERSION is required}"
-      DEVENV_TASK_PASSTHROUGH=1 genie --writeable --defer-validation
+      DEVENV_TASK_PASSTHROUGH=1 bun genie/generate.ts
       node release/simulate-publish.mjs \
         --version "$LIVESTORE_RELEASE_VERSION" \
         --core-version "$LIVESTORE_CORE_RELEASE_VERSION" \
@@ -674,7 +777,7 @@ in
   };
   tasks."rust:check" = {
     description = "Type-check the Rust client workspace (rust/)";
-    after = [ "mr:bootstrap" ];
+    after = [ "submodule:init" ];
     exec = "cd rust && cargo check --workspace --all-targets --locked";
   };
   tasks."rust:fmt" = {
@@ -683,17 +786,17 @@ in
   };
   tasks."rust:clippy" = {
     description = "Lint the Rust client workspace with clippy (warnings are errors)";
-    after = [ "mr:bootstrap" ];
+    after = [ "submodule:init" ];
     exec = "cd rust && cargo clippy --workspace --all-targets --locked -- -D warnings";
   };
   tasks."rust:doc" = {
     description = "Build the Rust client docs (warnings are errors)";
-    after = [ "mr:bootstrap" ];
+    after = [ "submodule:init" ];
     exec = "cd rust && RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked";
   };
   tasks."rust:test" = {
     description = "Run the Rust client tests (live tests skip without a backend)";
-    after = [ "mr:bootstrap" ];
+    after = [ "submodule:init" ];
     exec = "cd rust && DEVENV_TASK_PASSTHROUGH=1 cargo test --workspace --locked";
   };
   tasks."rust:sqlite-check" = {
@@ -708,7 +811,7 @@ in
   };
   tasks."rust:examples" = {
     description = "Format-check, lint and build each Rust example app (each is its own workspace in rust/examples)";
-    after = [ "mr:bootstrap" ];
+    after = [ "submodule:init" ];
     # GPUI 0.2.2 does not build on Linux (its xattr 0.2 needs a libc older than tokio allows), so only macOS checks todo-gpui.
     exec = "set -e; for d in rust/examples/*/; do if [ \"$d\" = rust/examples/todo-gpui/ ] && [ \"$(uname)\" != Darwin ]; then continue; fi; (cd \"$d\" && cargo fmt --all --check && cargo clippy --all-targets --locked -- -D warnings); done";
   };
@@ -729,7 +832,7 @@ in
     description = "Validate the contrib workspace shape";
     after = [
       "genie:run"
-      "mr:check"
+      "submodule:check"
     ];
     exec = ''
       set -euo pipefail
@@ -804,9 +907,11 @@ in
         }
       }
 
+      // pnpm omits lockfile importers for workspace members under symlinked directories, so core
+      // must be a real checkout (the git submodule), never a symlink to one elsewhere.
       const livestoreStat = fs.lstatSync('repos/livestore')
       if (livestoreStat.isSymbolicLink()) {
-        throw new Error('repos/livestore must be dereferenced before pnpm owns the install graph')
+        throw new Error('repos/livestore must be the core submodule checkout, not a symlink')
       }
 
       const packageManifests = contribMembers
@@ -851,7 +956,4 @@ in
     '';
   };
 
-  enterShell = ''
-    export MONOREPO_ROOT="$PWD/repos"
-  '';
 }
