@@ -1,12 +1,14 @@
 # Release-sensitive repository policy and release automation.
-/.github/ @schickling @bohdanbirdie
-/genie/ @schickling @bohdanbirdie
-/devenv.lock @schickling @bohdanbirdie
-/devenv.nix @schickling @bohdanbirdie
-/devenv.yaml @schickling @bohdanbirdie
-/.gitmodules @schickling @bohdanbirdie
-/repos/livestore @schickling @bohdanbirdie
-/release/ @schickling @bohdanbirdie
+# @schickling-assistant reviews PRs that automation opens as @schickling,
+# since GitHub does not let a PR author approve their own PR.
+/.github/ @schickling @bohdanbirdie @schickling-assistant
+/genie/ @schickling @bohdanbirdie @schickling-assistant
+/devenv.lock @schickling @bohdanbirdie @schickling-assistant
+/devenv.nix @schickling @bohdanbirdie @schickling-assistant
+/devenv.yaml @schickling @bohdanbirdie @schickling-assistant
+/.gitmodules @schickling @bohdanbirdie @schickling-assistant
+/repos/livestore @schickling @bohdanbirdie @schickling-assistant
+/release/ @schickling @bohdanbirdie @schickling-assistant
 
 # Registering an example needs no code-owner review.
 /genie/examples.ts
