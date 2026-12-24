@@ -41,7 +41,9 @@ export default packageJson(
     ...livestorePackageDefaults,
     types: './dist/index.d.cts',
     main: './dist/index.cjs',
-    peerDependenciesMeta: adapterNodePkg.data.peerDependenciesMeta,
+    ...(adapterNodePkg.data.peerDependenciesMeta !== undefined
+      ? { peerDependenciesMeta: adapterNodePkg.data.peerDependenciesMeta }
+      : {}),
     files: [...livestorePackageDefaults.files, 'expo-module.config.json', 'webui'],
     publishConfig: {
       access: 'public',

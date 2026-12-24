@@ -1,46 +1,14 @@
-import {
-  catalog as effectUtilsCatalog,
-  defineCatalog,
-  packageJson,
-  type WorkspaceIdentity,
-} from '../repos/effect-utils/genie/external.ts'
-import { effectV4Catalog, livestoreOnlyCatalog } from '../repos/livestore/genie/external.ts'
+import type { WorkspaceIdentity } from '../repos/livestore/genie/lib/package-json.ts'
+import { catalog as coreCatalog } from '../repos/livestore/genie/repo.ts'
 import { coreOwnedPackageNames, contribPackageNames } from './internal.ts'
-
-const obsoleteEffectV3Packages = [
-  '@effect/ai',
-  '@effect/cli',
-  '@effect/cluster',
-  '@effect/experimental',
-  '@effect/platform',
-  '@effect/printer',
-  '@effect/printer-ansi',
-  '@effect/rpc',
-  '@effect/sql',
-  '@effect/typeclass',
-  '@effect/workflow',
-] as const
-
-const obsoleteEffectV3PackageNames = new Set<string>(obsoleteEffectV3Packages)
-
-const effectV4CatalogPackageNames = new Set<string>(Object.keys(effectV4Catalog))
+import { CONTRIB_REPO_NAME, defineCatalog } from './workspace.ts'
 
 /**
- * Keep inheriting non-Effect tooling versions from effect-utils while contrib
- * owns the Effect v4 surface. Drop the obsolete v3 packages (absorbed into
- * `effect` core) and the v4-overridden names so the flat catalog composition
- * below cannot reintroduce v3-era pins.
+ * Core's catalog (shared pins, Effect v4, LiveStore pins) is the base for every external version,
+ * so a core bump moves contrib with it. Its helpers are non-enumerable, so spreading it copies only
+ * the versions.
  */
-const effectUtilsCatalogWithoutEffectV3 = Object.fromEntries(
-  Object.entries(effectUtilsCatalog).filter(
-    ([name]) => obsoleteEffectV3PackageNames.has(name) === false && effectV4CatalogPackageNames.has(name) === false,
-  ),
-)
-
-/** Versions where contrib must lead effect-utils to stay aligned with the composed LiveStore cohort. */
-const contribCatalogOverrides = {
-  typescript: '7.0.2',
-} as const
+const coreCatalogVersions: Omit<typeof coreCatalog, 'pick' | 'peers' | 'compose'> = coreCatalog
 
 export const coreWorkspaceCatalog = Object.fromEntries(
   coreOwnedPackageNames.map((name) => [`@livestore/${name}`, 'workspace:*']),
@@ -85,18 +53,13 @@ export const livestoreContribOnlyCatalog = {
 } as const
 
 export const catalog = defineCatalog({
-  ...effectUtilsCatalogWithoutEffectV3,
-  ...effectV4Catalog,
+  ...coreCatalogVersions,
   ...coreWorkspaceCatalog,
   ...livestoreContribWorkspaceCatalog,
-  ...livestoreOnlyCatalog,
   ...livestoreContribOnlyCatalog,
-  ...contribCatalogOverrides,
 })
 
-export { packageJson }
-
 export const contribWorkspaceMember = (memberPath: string): WorkspaceIdentity => ({
-  repoName: 'livestore-contrib',
+  repoName: CONTRIB_REPO_NAME,
   memberPath,
 })

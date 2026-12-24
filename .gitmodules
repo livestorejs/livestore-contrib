@@ -1,0 +1,3 @@
+[submodule "repos/livestore"]
+	path = repos/livestore
+	url = https://github.com/livestorejs/livestore

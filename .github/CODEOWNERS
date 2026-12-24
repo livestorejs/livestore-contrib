@@ -4,8 +4,8 @@
 /devenv.lock @schickling @bohdanbirdie
 /devenv.nix @schickling @bohdanbirdie
 /devenv.yaml @schickling @bohdanbirdie
-/megarepo.kdl @schickling @bohdanbirdie
-/megarepo.lock @schickling @bohdanbirdie
+/.gitmodules @schickling @bohdanbirdie
+/repos/livestore @schickling @bohdanbirdie
 /release/ @schickling @bohdanbirdie
 
 # Registering an example needs no code-owner review.

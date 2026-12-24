@@ -6,14 +6,14 @@ sources. Edit the Genie sources and regenerate instead of editing YAML outputs.
 ## `ci.yml`
 
 Primary pull request validation for the contrib workspace. The stable checks
-are `source-policy`, `pr/minimal-dev`, `pr/quality`, `pr/types`,
+are `pr/minimal-dev`, `pr/quality`, `pr/types`,
 `pr/packages`, `pr/examples-build`, `pr/node`, and `release-surface`.
 
 ## `rust.yml`
 
 Validates the Rust client in `rust/`: `rust:check`, `rust:clippy`, `rust:doc`,
 `rust:test`, and `rust:test-live` (against the pinned core's sync-cf worker). It runs only
-when `rust/`, its own workflow files, the devenv files, or the megarepo pin
+when `rust/`, its own workflow files, the devenv files, or the core submodule pin
 change, and is not a required check. A second job, `rust/examples`, runs
 `rust:examples` on the example workspaces in `rust/examples/`, so the
 examples' UI dependencies stay out of the client job.
@@ -26,8 +26,8 @@ for local core/contrib protocols, and publishes snapshot packages after a
 successful `ci.yml` run on `main` or explicit `mode=publish-snapshot` dispatch.
 Snapshot publishing uses npm trusted publishing from this workflow file. Package
 snapshot versions include both the pinned core commit and the contrib commit,
-while core dependency rewrites use the pinned core snapshot from
-`megarepo.lock`.
+while core dependency rewrites use the pinned core snapshot of the
+`repos/livestore` submodule.
 
 An explicit `mode=publish-dev` dispatch on `main` publishes the matching
 `contrib_version` and `core_version` under the npm `dev` tag. Both inputs must

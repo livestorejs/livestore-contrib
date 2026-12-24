@@ -7,7 +7,7 @@
  * Resolves the contrib repo root by walking up to `context/spec.md`, runs the
  * checks in `src/checks.ts`, prints any violations, and exits non-zero on
  * failure. The cross-repo `refines: LS.*` half resolves against the
- * megarepo-pinned core at `repos/livestore/context/`; override with
+ * submodule-pinned core at `repos/livestore/context/`; override with
  * `LIVESTORE_CORE_CONTEXT_DIR` (e.g. to point at a local core checkout).
  */
 import fs from 'node:fs'

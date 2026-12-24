@@ -24,10 +24,11 @@ From a fresh, exclusively owned checkout:
 ./scripts/minimal-setup.sh
 ```
 
-The script verifies the toolchain, materializes the exact core revision from
-`megarepo.lock` at `repos/livestore`, and performs a frozen workspace install.
-It does not install or upgrade host tools. It refuses a non-Git or dirty core
-checkout rather than overwriting state owned by another setup flow.
+The script verifies the toolchain, checks out the core git submodule at
+`repos/livestore` (`git submodule update --init`) when it is missing, verifies
+it matches the committed pin, and performs a frozen workspace install. It does
+not install or upgrade host tools. It refuses a core checkout that has moved off
+the pin rather than resetting state owned by another setup flow.
 
 ## Common tasks
 

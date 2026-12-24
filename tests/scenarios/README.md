@@ -10,8 +10,8 @@ or in real browser contexts and then be inspected in the artifact viewer.
 Prepare a fresh checkout from the repository root:
 
 ```sh
+git submodule update --init repos/livestore
 devenv shell
-mr apply
 devenv tasks run pnpm:install --mode before
 ```
 

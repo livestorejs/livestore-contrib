@@ -1,16 +1,14 @@
-require_version: '>=2.1'
+# Public inputs only: every contributor and fork CI job can fetch these.
+# nixpkgs, git-hooks and devenv are locked at the same revisions as core's devenv.lock.
 inputs:
-  devenv:
-    url: github:cachix/devenv/v2.1
   nixpkgs:
-    follows: effect-utils/nixpkgs
-  effect-utils:
-    url: github:overengineeringstudio/effect-utils/published
-  playwright:
-    url: github:overengineeringstudio/effect-utils/published?dir=nix/playwright-flake
+    url: github:NixOS/nixpkgs/nixos-unstable
+  git-hooks:
+    url: github:cachix/git-hooks.nix
     inputs:
       nixpkgs:
         follows: nixpkgs
+  # Rust client toolchain (`languages.rust` in devenv.nix).
   rust-overlay:
     url: github:oxalica/rust-overlay
     inputs:

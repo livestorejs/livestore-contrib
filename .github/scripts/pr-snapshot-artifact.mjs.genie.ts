@@ -1,3 +1,6 @@
-import { ciWorkflowSupportFiles } from '../../repos/effect-utils/genie/ci-workflow.ts'
+import { textFileArtifact } from '../../genie/repo.ts'
 
-export default ciWorkflowSupportFiles.prSnapshotArtifact.output
+// The PR snapshot validator is shared with core, which keeps it as a verbatim template.
+export default textFileArtifact(
+  new URL('../../repos/livestore/genie/templates/pr-snapshot-artifact.mjs', import.meta.url),
+)
