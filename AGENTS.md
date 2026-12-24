@@ -11,7 +11,7 @@ This repository is the contrib companion to `livestorejs/livestore`.
   this repo's pnpm install. `git submodule update --init` checks it out (the Minimal Setup script
   and the devenv shell do this for you)
 - Generated config files are rendered by `genie/generate.ts` on top of core's generator library
-  (`repos/livestore/genie/lib/`); the dev shell reuses core's pinned pnpm (`repos/livestore/nix/pnpm.nix`)
+  (`repos/livestore/genie/lib/`); the dev shell pins pnpm in `nix/pnpm.nix` (a copy of core's, so a fresh clone has pnpm before the submodule is checked out)
 - Scenario runner contributor guide: [`tests/scenarios/README.md`](./tests/scenarios/README.md)
 
 ## Intent Layer (`context/`)

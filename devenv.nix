@@ -4,12 +4,9 @@
   ...
 }:
 let
-  # Core is a git submodule at `repos/livestore`; the dev shell reuses its pinned pnpm build.
-  # A fresh clone may not have initialized the submodule yet: the shell then still builds (without
-  # pnpm), `setup:run` initializes the submodule on entry, and the next shell entry picks pnpm up.
-  corePnpmNix = ./repos/livestore/nix/pnpm.nix;
-  coreCheckedOut = builtins.pathExists corePnpmNix;
-  pnpm = import corePnpmNix { inherit pkgs; };
+  # Exact pnpm (see nix/pnpm.nix). Owned here rather than imported from the core submodule, so a
+  # fresh clone has pnpm before `submodule:init` checks core out.
+  pnpm = import ./nix/pnpm.nix { inherit pkgs; };
   git = "${pkgs.git}/bin/git";
 
   # Every task body starts at the repo root so tasks behave the same from any cwd.
@@ -61,8 +58,8 @@ in
     tsgoBin
     pkgs.nixfmt
     pkgs.deadnix
+    pnpm
   ]
-  ++ lib.optionals coreCheckedOut [ pnpm ]
   ++ lib.optionals pkgs.stdenv.isDarwin [ pkgs.libiconv ];
 
   # Rust client (`rust/`): toolchain pinned here; macOS linking needs libiconv.
