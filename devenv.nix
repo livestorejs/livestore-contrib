@@ -377,7 +377,11 @@ in
   };
   tasks."discord-bot:lint" = {
     description = "Lint the Discord bot with warnings denied and type-aware rules enabled";
-    after = [ "discord-bot:install" ];
+    # oxlint is a root devDependency, so it is only on PATH after the root install.
+    after = [
+      "discord-bot:install"
+      "pnpm:install"
+    ];
     exec = "DEVENV_TASK_PASSTHROUGH=1 oxlint --import-plugin --deny-warnings --type-aware --tsconfig apps/discord-bot/tsconfig.json apps/discord-bot/src apps/discord-bot/e2e/src apps/discord-bot/cf";
   };
   tasks."discord-bot:test" = {
