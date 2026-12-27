@@ -85,6 +85,7 @@ Move the core pin with `git -C repos/livestore checkout <sha>` and commit the
 - Describe PRs in terms of the problem, approach, validation, trade-offs, and follow-ups.
 - Link relevant work back to `livestorejs/livestore#1265`.
 - Use existing labels only.
+- Automation PRs: `@schickling-assistant` opens the PR and `@schickling` gives the code-owner review. GitHub never counts an author's own approval, so the account that opens a PR must not be the one approving it.
 
 ## Secrets
 
