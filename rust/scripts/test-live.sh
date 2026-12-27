@@ -2,7 +2,7 @@
 # Starts a throwaway local sync-cf backend (wrangler dev) on a free port, runs every
 # livestore-sync-cf test against it (transport, sync loop, the ported sync-provider suite,
 # DO hibernation, Rust<->TypeScript e2e via bun), and always stops it.
-# Uses the worker of the megarepo-pinned core (`repos/livestore`).
+# Uses the worker of the submodule-pinned core (`repos/livestore`).
 # Extra args go to cargo test, e.g. `scripts/test-live.sh --test e2e_ts`.
 set -euo pipefail
 

@@ -12,8 +12,8 @@ The repository architecture source of truth is maintained in
 This repository contains the contrib-owned `@livestore/*` packages under
 `packages/@livestore/` and example applications under `examples/`.
 
-Core LiveStore packages are consumed from the pinned `livestore` megarepo member
-under `repos/livestore`; they remain owned by
+Core LiveStore packages are consumed from the pinned core git submodule at
+`repos/livestore` (`git submodule update --init`); they remain owned by
 [`livestorejs/livestore`](https://github.com/livestorejs/livestore).
 
 ## Rust Client
@@ -59,7 +59,8 @@ publish-time package manifests so local `link:` core dependencies and
 Snapshot publishing is centralized in `.github/workflows/release.yml` so npm
 trusted publishing has one workflow identity per package. Package snapshot
 versions include both the pinned core commit and the contrib commit, while core
-dependency rewrites use the pinned core snapshot from `megarepo.lock`.
+dependency rewrites use the pinned core snapshot of the
+`repos/livestore` submodule.
 
 Stable release dispatch remains gated on release-plan generation and approval.
 

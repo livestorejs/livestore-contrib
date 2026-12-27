@@ -1,7 +1,6 @@
 import { releaseTopologyPath } from '../../genie/pr-snapshot-paths.ts'
 import {
   bashShellDefaults,
-  defaultActionlintConfig,
   githubWorkflow,
   livestoreContribSetupSteps,
   livestoreContribSetupStepsAfterCheckout,
@@ -9,7 +8,7 @@ import {
   nixDiagnosticsArtifactStep,
   runDevenvTasksBefore,
 } from '../../genie/repo.ts'
-import { defaultRefPolicyCheckJob, prSnapshotPackJob } from '../../repos/effect-utils/genie/ci-workflow.ts'
+import { prSnapshotPackJob } from '../../repos/livestore/genie/lib/pr-snapshot.ts'
 
 const withNixDiagnosticsOnFailure = (steps: unknown[]) => [...steps, nixDiagnosticsArtifactStep()]
 
@@ -22,7 +21,6 @@ const standardCIJob = (config: { name?: string; steps: unknown[] }) => ({
 
 export default githubWorkflow({
   name: 'ci',
-  actionlint: defaultActionlintConfig,
 
   on: {
     push: {
@@ -43,13 +41,6 @@ export default githubWorkflow({
   },
 
   jobs: {
-    'source-policy': defaultRefPolicyCheckJob({
-      runsOn: namespaceRunner('${{ github.run_id }}'),
-      firstPartyOwners: ['overengineeringstudio'],
-      normalizeGitBranchRefs: true,
-      verifyReachable: true,
-    }),
-
     'pr-minimal-dev': {
       name: 'pr/minimal-dev',
       'runs-on': 'ubuntu-latest',
@@ -57,7 +48,8 @@ export default githubWorkflow({
         contents: 'read',
       },
       steps: [
-        { uses: 'actions/checkout@v6' },
+        // The image build copies the core submodule from the build context.
+        { uses: 'actions/checkout@v6', with: { submodules: true } },
         { name: 'Build minimal development image', run: 'docker build --tag livestore-contrib-minimal-dev:ci .' },
       ],
     },

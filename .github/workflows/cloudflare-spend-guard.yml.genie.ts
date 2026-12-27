@@ -1,8 +1,7 @@
-import { checkoutStep, defaultActionlintConfig, githubWorkflow } from '../../genie/repo.ts'
+import { checkoutStep, githubWorkflow } from '../../genie/repo.ts'
 
 export default githubWorkflow({
   name: 'Cloudflare spend guard',
-  actionlint: defaultActionlintConfig,
   on: {
     schedule: [{ cron: '17 */6 * * *' }],
     workflow_dispatch: {

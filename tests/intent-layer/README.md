@@ -13,7 +13,7 @@ bun tests/intent-layer/check.ts
 ```
 
 Exits non-zero on any violation. The cross-repo `refines: LS.*` half resolves
-against the megarepo-pinned core intent layer at `repos/livestore/context/`.
+against the submodule-pinned core intent layer at `repos/livestore/context/`.
 When that pin predates the intent layer (the current June pin), the cross-repo
 half is skipped with a logged notice; the LSC-local checks always run. Point at
 a local core checkout to exercise the cross-repo half:
@@ -36,6 +36,6 @@ vocabulary.
 CI can run `bun tests/intent-layer/check.ts` directly (no install), or this
 directory can be registered as a workspace package with a thin Vitest wrapper
 around `runChecks`. Either wiring (a `ci.yml.genie.ts` step or a `genie/`
-workspace entry) must be done in a megarepo-materialized environment — where
+workspace entry) must be done in a checkout with the core submodule initialized — where
 `repos/livestore/` exists so genie can regenerate and the cross-repo half runs
 against a real core checkout.

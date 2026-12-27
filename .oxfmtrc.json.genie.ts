@@ -1,16 +1,17 @@
-import { baseOxfmtOptions, oxfmtConfig } from './genie/repo.ts'
-// Imported straight from effect-utils, not through core's re-export. Core is composed here at a pinned
-// revision that resolves effect-utils through its own lock, so shared values reaching us that way are
-// whatever that older pin carried — silently stale.
-import { baseOxfmtIgnorePatterns } from './repos/effect-utils/genie/oxfmt-base.ts'
+import coreOxfmt from './repos/livestore/.oxfmtrc.json.genie.ts'
+import { oxfmtConfig } from './genie/repo.ts'
+
+const { ignorePatterns: coreIgnorePatterns, ...coreOxfmtOptions } = coreOxfmt.data
+
+/**
+ * Core's shared baseline ignores: everything up to its generated-manifest entries. The patterns
+ * after that are core-repo paths (docs, Astro, Netlify) that do not exist here.
+ */
+const baseOxfmtIgnorePatterns = coreIgnorePatterns.slice(0, coreIgnorePatterns.indexOf('**/tsconfig.*.json') + 1)
 
 export default oxfmtConfig({
-  ...baseOxfmtOptions,
+  ...coreOxfmtOptions,
   printWidth: 120,
-  experimentalSortImports: {
-    ...baseOxfmtOptions.experimentalSortImports,
-    internalPattern: ['@livestore/', '@local/'],
-  },
   ignorePatterns: [
     ...baseOxfmtIgnorePatterns,
     '**/node_modules/**',

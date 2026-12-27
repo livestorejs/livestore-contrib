@@ -4,7 +4,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# This stays contrib-owned: a raw checkout must materialize pinned core before pnpm can install.
+# This stays contrib-owned: a raw checkout must check out the pinned core submodule before pnpm can install.
 for tool in bun git node pnpm; do
   command -v "$tool" >/dev/null || {
     echo "Minimal Setup requires $tool on PATH." >&2
@@ -33,29 +33,28 @@ fi
 
 echo "Minimal Setup: Git $(git --version | cut -d' ' -f3), Node $(node --version), pnpm $actual_pnpm_version, Bun $(bun --version)"
 
-core_url="$(bun -e 'const lock = await Bun.file("megarepo.lock").json(); console.log(lock.members.livestore.url)')"
-core_commit="$(bun -e 'const lock = await Bun.file("megarepo.lock").json(); console.log(lock.members.livestore.commit)')"
-
 if [ -L repos/livestore ]; then
   echo "repos/livestore is a symlink; use a separate checkout for Minimal Setup." >&2
   exit 1
 fi
 
-if [ -e repos/livestore ] && [ ! -d repos/livestore/.git ]; then
-  echo "repos/livestore already exists but is not a Git checkout; use a separate checkout for Minimal Setup." >&2
+# Core is the git submodule at repos/livestore. A git checkout initializes it at the committed pin
+# (an existing checkout is left alone and only verified); a source copy without .git, such as the
+# Docker build context, must already contain it.
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [ ! -e repos/livestore/.git ]; then
+    git submodule update --init repos/livestore
+  fi
+  core_pin="$(git rev-parse HEAD:repos/livestore)"
+  core_head="$(git -C repos/livestore rev-parse HEAD)"
+  if [ "$core_head" != "$core_pin" ]; then
+    echo "repos/livestore is at $core_head but the committed pin is $core_pin; run: git submodule update repos/livestore" >&2
+    exit 1
+  fi
+elif [ ! -f repos/livestore/package.json ]; then
+  echo "repos/livestore (the core submodule) is missing; copy the source tree with its submodule checked out." >&2
   exit 1
 fi
-
-mkdir -p repos/livestore
-git -C repos/livestore init --initial-branch=main
-# Refuse ambiguous ownership rather than overwrite another setup flow's core checkout.
-if ! git -C repos/livestore diff --quiet || [ -n "$(git -C repos/livestore status --short)" ]; then
-  echo "repos/livestore has local changes; use a clean, exclusively owned checkout." >&2
-  exit 1
-fi
-git -C repos/livestore fetch --depth=1 "$core_url" "$core_commit"
-git -C repos/livestore checkout --detach FETCH_HEAD
-test "$(git -C repos/livestore rev-parse HEAD)" = "$core_commit"
 
 pnpm install --frozen-lockfile
 echo "Minimal Setup ready. Run a focused task from contributor-docs/development/minimal-setup.md."

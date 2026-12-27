@@ -431,7 +431,7 @@ const restoreManifestRewrites = () => {
 const restoreGeneratedFiles = () => {
   const env = { ...process.env, DEVENV_TASK_PASSTHROUGH: '1' }
   delete env.LIVESTORE_RELEASE_VERSION
-  execFileSync('genie', ['--writeable'], {
+  execFileSync('bun', ['genie/generate.ts'], {
     cwd: rootDir,
     env,
     stdio: 'inherit',

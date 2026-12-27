@@ -7,14 +7,13 @@ Status: accepted (source launcher, projection recovery, and provenance tests,
 
 The private Scenario workspace links development packages through the fixed
 `repos/livestore` materialization. Its CLI previously imported those packages
-before parsing arguments, which made the checked-in megarepo commit the only
+before parsing arguments, which made the checked-in core pin the only
 practical execution source and made local artifacts identify only a generic
 working tree. Contributors need to exercise one solution branch or dirty local
 worktree at a time without first publishing a LiveStore snapshot.
 
-The composed pnpm workspace deliberately dereferences megarepo symlinks. A
-temporary `mr pin` both mutates repository intent and expects to replace a
-symlink, so it is not the execution-time selection mechanism.
+Moving the committed core pin (the `repos/livestore` git submodule) mutates
+repository intent, so it is not the execution-time selection mechanism.
 
 ## Decision
 
@@ -44,5 +43,5 @@ Implementation-only core changes execute directly through `tsx`, Vite, and
 Wrangler without a build or npm snapshot. Dependency-changing refs require an
 installed local worktree rather than silently mixing graphs. Selection is
 serialized within one contrib worktree; independent contrib worktrees can run
-different LiveStore sources concurrently. The canonical megarepo config and
-lock remain unchanged by experimental runs.
+different LiveStore sources concurrently. The committed core submodule pin
+remains unchanged by experimental runs.

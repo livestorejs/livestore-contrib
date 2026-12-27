@@ -4,7 +4,7 @@
  * Mirrors the core suite (`livestorejs/livestore`
  * `tests/package-common/src/intent-layer/intent-layer.test.ts`) adapted to the
  * `LSC.*` namespace, and adds the cross-repo half: a contrib `refines:` marker
- * may target a core `LS.*` ID, which is resolved against the megarepo-pinned
+ * may target a core `LS.*` ID, which is resolved against the submodule-pinned
  * core intent layer at `repos/livestore/context/`.
  *
  * The logic lives here as pure functions so it can be run standalone (no
@@ -20,7 +20,7 @@ export interface Options {
   repoRoot: string
   /**
    * Core intent-layer `context/` dir to resolve cross-repo `refines: LS.*`
-   * against. Defaults to the megarepo-materialized core at
+   * against. Defaults to the core submodule checkout at
    * `<repoRoot>/repos/livestore/context`. When it is absent or does not carry
    * the intent layer (e.g. the core pin predates it), the cross-repo half is
    * skipped with a logged notice — the LSC-local checks still run.

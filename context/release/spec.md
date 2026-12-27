@@ -8,8 +8,9 @@ Draft.
 
 Contrib composes the shared PR snapshot pipeline rather than implementing one.
 The job graph, the candidate validator and the trust label are supplied by
-`effect-utils`, and livestore consumes the same factory, so the rules deciding
-what may be published are one implementation rather than two.
+core's generator library (`repos/livestore/genie/lib/pr-snapshot.ts`, reached
+through the core submodule), which core's own release workflow uses too, so the
+rules deciding what may be published are one implementation rather than two.
 
 `refines: LS.DEL.REL-R02`
 

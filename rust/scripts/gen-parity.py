@@ -1,7 +1,7 @@
 """Regenerates rust/parity/parity.md from core's Vitest test list, merging statuses from rust/parity/status/*.tsv.
 
 Usage: python3 rust/scripts/gen-parity.py [--core <dir>] [--refresh [<test file>...]]
---core is the core checkout whose tests are listed (default: the megarepo pin, repos/livestore).
+--core is the core checkout whose tests are listed (default: the core submodule pin, repos/livestore).
 --refresh re-collects the test list (slow) with <core>/node_modules/.bin/vitest, so it needs a core
 checkout with its own install; with file paths only those files are re-collected.
 wa-sqlite's own `*.test.js` suites run on web-test-runner (jasmine), not Vitest: their `it(...)` names are read

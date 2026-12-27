@@ -1,7 +1,6 @@
 import {
   bashShellDefaults,
   checkoutStep,
-  defaultActionlintConfig,
   githubWorkflow,
   livestoreContribSetupStepsAfterCheckout,
   nixDiagnosticsArtifactStep,
@@ -189,7 +188,6 @@ DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false "\${DEVENV_BIN:?DEVENV_BIN not set}" 
 
 export default githubWorkflow({
   name: 'Deploy Discord bot',
-  actionlint: defaultActionlintConfig,
   on: {
     push: {
       branches: ['main'],

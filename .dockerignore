@@ -4,8 +4,16 @@
 node_modules
 .pnpm-home
 .pnpm-store
-repos
+# The core submodule is part of the build context (minimal-setup.sh needs it), minus its git
+# pointer and local state.
+repos/livestore/.git
+repos/livestore/.devenv*
+repos/livestore/.direnv
+repos/livestore/**/node_modules
 **/dist
+# Core commits wa-sqlite's prebuilt WASM/JS under dist/; keep it.
+!repos/livestore/packages/@livestore/wa-sqlite/dist
+!repos/livestore/packages/@livestore/wa-sqlite/dist/**
 **/*.tsbuildinfo
 tmp*
 *.log

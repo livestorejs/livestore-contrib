@@ -1,44 +1,36 @@
 /**
  * Contrib repository composition helpers.
  *
- * Core and effect-utils remain the source of truth for shared generator
- * helpers. Contrib imports core helpers through the materialized repo symlink.
- * Package-local helpers below intentionally override the core exports with
- * contrib repository identity, so imported package manifests can keep using
- * `../../../genie/repo.ts`.
+ * Core's generator (`repos/livestore/genie/`, reached through the core submodule) is the source of
+ * truth for shared generator helpers. The exports below override core's with contrib repository
+ * identity (catalog, workspace member, package defaults, refs, CI setup), so contrib's package
+ * manifests keep importing `../../../genie/repo.ts`.
  */
 
-import { preparedCiRuntimeScriptsDir } from '../repos/effect-utils/genie/ci-workflow.ts'
-import { jsonArtifact } from '../repos/effect-utils/packages/@overeng/genie/src/runtime/json-artifact/mod.ts'
 import {
-  applyMegarepoLockStep,
   checkoutStep,
   installNixStep,
-  livestorePackageDefaults as coreLivestorePackageDefaults,
   pnpmStateSetupStep,
+  preparedCiRuntimeScriptsDir,
   preparePinnedDevenvStep,
-  type PnpmPackageClosureConfig,
-  validateNixStoreStep,
+  resolveDevenvStep,
+  shellSingleQuote,
+  withCiSourceRoot,
+} from '../repos/livestore/genie/lib/ci-steps.ts'
+import { jsonArtifact } from '../repos/livestore/genie/lib/core.ts'
+import type { PnpmPackageClosureConfig, WorkspaceIdentity } from '../repos/livestore/genie/lib/package-json.ts'
+import {
+  livestorePackageDefaults as coreLivestorePackageDefaults,
   utilsEffectPeerDeps,
-  type WorkspaceIdentity,
 } from '../repos/livestore/genie/repo.ts'
-import { catalog as contribCatalog, packageJson as contribPackageJson } from './external.ts'
+import { catalog as contribCatalog } from './external.ts'
+import { CONTRIB_REPO_NAME, packageJson as contribPackageJson } from './workspace.ts'
 
-/**
- * Re-exports core's helpers for convenience — but note the hazard before relying on it.
- *
- * Core is composed here at a pinned revision, and core resolves effect-utils through *its own* lock.
- * So a symbol that reaches this repo via core carries whatever effect-utils revision core's pin
- * happened to hold, not the one this repo pins. When core's pin is older, the value is silently stale:
- * sometimes that fails loudly as a missing export, and sometimes it succeeds and produces subtly wrong
- * generated output.
- *
- * Anything that must track this repo's own effect-utils pin should therefore be imported from
- * `../repos/effect-utils/...` directly, as the PR snapshot factory and the oxfmt ignore patterns are.
- */
 export * from '../repos/livestore/genie/repo.ts'
-
-export const CONTRIB_REPO_NAME = 'livestore-contrib'
+export { checkoutStep }
+export { githubLabels, type LabelDef } from '../repos/livestore/genie/lib/config-files.ts'
+export { jsonArtifact, textFileArtifact, type GenieOutput } from '../repos/livestore/genie/lib/core.ts'
+export { CONTRIB_REPO_NAME }
 
 export const workspaceMember = (
   memberPath: string,
@@ -61,6 +53,9 @@ export const getUtilsPeerDeps = () => contribCatalog.peers(...utilsEffectPeerDep
 
 export const githubRepositorySettings = <const TSettings extends Record<string, unknown>>(settings: TSettings) =>
   jsonArtifact({ data: settings })
+
+/** Solid JSX configuration */
+export const solidJsx = { jsx: 'preserve' as const, jsxImportSource: 'solid-js' }
 
 export const livestorePackageDefaults = {
   ...coreLivestorePackageDefaults,
@@ -94,15 +89,27 @@ export const refs = {
   webmesh: { path: '../../../repos/livestore/packages/@livestore/webmesh' },
 } as const
 
+/**
+ * Check out the pinned core submodule. A step rather than `submodules: true` on each checkout so
+ * every job using the contrib setup, including the shared PR snapshot pack job whose checkout step
+ * core's helper owns, gets the core checkout the same way.
+ */
+const checkoutCoreSubmoduleStep = {
+  name: 'Check out pinned core submodule',
+  shell: 'bash',
+  run: withCiSourceRoot('git submodule update --init --depth 1 repos/livestore'),
+} as const
+
+/** CI helper scripts come from the pinned core checkout; contrib keeps no copies. */
 const prepareLivestoreContribCiScriptsStep = {
   name: 'Prepare CI helper scripts',
   shell: 'bash',
   run: [
     'set -euo pipefail',
-    "scripts_src='repos/livestore/genie/ci-scripts'",
-    `scripts_dst='${preparedCiRuntimeScriptsDir}'`,
+    `scripts_src=${shellSingleQuote('repos/livestore/genie/ci-scripts')}`,
+    `scripts_dst=${shellSingleQuote(preparedCiRuntimeScriptsDir)}`,
     'if [ ! -d "$scripts_src" ]; then',
-    '  echo "::error::CI helper script directory is missing after megarepo sync: $scripts_src"',
+    '  echo "::error::CI helper script directory is missing from the core submodule: $scripts_src"',
     '  exit 1',
     'fi',
     'rm -rf "$scripts_dst"',
@@ -118,11 +125,11 @@ export const livestoreContribSetupStepsAfterCheckout = [
     extraConf:
       'extra-substituters = https://cache.nixos.org\nextra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=',
   }),
-  applyMegarepoLockStep(),
+  checkoutCoreSubmoduleStep,
   prepareLivestoreContribCiScriptsStep,
   preparePinnedDevenvStep,
   pnpmStateSetupStep,
-  validateNixStoreStep,
+  resolveDevenvStep,
 ] as const
 
 export const livestoreContribSetupSteps = [checkoutStep(), ...livestoreContribSetupStepsAfterCheckout] as const

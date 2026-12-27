@@ -1,10 +1,26 @@
-import {
-  commonLabels,
-  deprecatedDefaults,
-  githubLabels,
-  legacyMigrations,
-  type LabelDef,
-} from '../repos/effect-utils/genie/external.ts'
+import { githubLabels, type LabelDef } from '../genie/repo.ts'
+import coreLabels from '../repos/livestore/.github/labels.json.genie.ts'
+
+/**
+ * Core's cross-cutting label axes (`type:*`, `state:*`, `origin:*`, the shared `area:*` baseline
+ * and the snapshot trust label). Core's own product taxonomy (`adapter:*`, `syncing`, …) stays in
+ * core.
+ */
+const sharedLabelPrefixes = ['type:', 'state:', 'origin:', 'area:'] as const
+const commonLabels = coreLabels.data.labels.filter(
+  (label) =>
+    sharedLabelPrefixes.some((prefix) => label.name.startsWith(prefix)) || label.name === 'ci:publish-snapshot',
+)
+
+/** GitHub's default labels, replaced by the axes above (core also retires its `mq:*` labels). */
+const deprecatedDefaults: readonly string[] = (coreLabels.data.deprecated ?? []).filter(
+  (name) => name.startsWith('mq:') === false,
+)
+
+/** Issues on GitHub's default labels move to their `type:*` replacement. */
+const legacyMigrations = (coreLabels.data.legacyMigrations ?? []).filter((migration) =>
+  deprecatedDefaults.includes(migration.from),
+)
 
 const livestoreContribAreaLabels: readonly LabelDef[] = [
   {

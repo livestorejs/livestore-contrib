@@ -27,10 +27,9 @@ dist
 
 .direnv
 .pnpm-store/
-repos/
-
-# Deterministic plugin-injected oxlint config cache
-.oxlint-with-plugins.*
+# Only the core submodule lives under repos/.
+repos/*
+!repos/livestore
 
 # Codex project-local config
 .codex

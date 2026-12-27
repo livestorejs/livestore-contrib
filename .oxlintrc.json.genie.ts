@@ -9,7 +9,8 @@ import {
 
 export default oxlintConfig({
   plugins: [...new Set(livestoreOxlintPlugins)],
-  jsPlugins: ['./repos/effect-utils/packages/@overeng/oxc-config/src/mod.ts'],
+  // Core's vendored `overeng/*` rules, loaded from the core checkout.
+  jsPlugins: ['./repos/livestore/scripts/oxlint/mod.ts'],
   categories: livestoreOxlintCategories,
   rules: livestoreOxlintRules,
   ignorePatterns: [

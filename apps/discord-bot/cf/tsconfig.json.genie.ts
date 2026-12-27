@@ -1,4 +1,4 @@
-import { tsconfigJson } from '../../../repos/effect-utils/genie/external.ts'
+import { tsconfigJson } from '../../../genie/repo.ts'
 import { discordBotCompilerOptions } from '../tsconfig.json.genie.ts'
 
 // The CF project does not use the app's Effect language-service plugin.
