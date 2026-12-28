@@ -12,15 +12,18 @@ and [requirements R02-R06](https://github.com/livestorejs/livestore/blob/main/co
 | Nix | Supported installation | [Nix download](https://nixos.org/download/) | `nix --version` |
 | devenv | Available on `PATH` | [devenv installation](https://devenv.sh/getting-started/) | `devenv version` |
 
-## Enter the environment
+## Clone and enter the environment
 
 ```bash
+git clone --recurse-submodules https://github.com/livestorejs/livestore-contrib
+cd livestore-contrib
 devenv shell
 ```
 
-Shell entry checks out the pinned core submodule (`repos/livestore`) when it is
-missing and installs dependencies. On a fresh clone the first entry checks out
-core; re-enter the shell once so it picks up core's pinned pnpm. TypeScript and repository validation remain explicit. For reproducible
+A plain `git clone` works too: shell entry checks out the pinned core submodule
+(`repos/livestore`) when it is missing and installs dependencies. The shell pins
+its own pnpm (`nix/pnpm.nix`), so one entry is enough. TypeScript and repository
+validation remain explicit. For reproducible
 preparation without entering an interactive shell, run:
 
 ```bash
