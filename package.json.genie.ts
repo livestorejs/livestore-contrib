@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 import { coreOwnedPackageNames, rootWorkspaceExtraMembers as rootExampleWorkspaceMembers } from './genie/internal.ts'
-import { packageJson } from './genie/repo.ts'
+import { catalog, packageJson } from './genie/repo.ts'
 import adapterExpoPkg from './packages/@livestore/adapter-expo/package.json.genie.ts'
 import adapterNodePkg from './packages/@livestore/adapter-node/package.json.genie.ts'
 import cliPkg from './packages/@livestore/cli/package.json.genie.ts'
@@ -66,6 +66,8 @@ const rootWorkspaceExtraFields = {
    */
   devDependencies: {
     '@effect/tsgo': '0.46.0',
+    // Node types for the generator project (`genie/tsconfig.json`), as in core's root.
+    ...catalog.pick('@types/node'),
     oxfmt: '0.75.0',
     oxlint: '1.82.0',
     'oxlint-tsgolint': '7.0.2001',
