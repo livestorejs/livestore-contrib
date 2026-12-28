@@ -37,6 +37,7 @@ the pin rather than resetting state owned by another setup flow.
 | Emit the TypeScript project graph | `pnpm --dir packages/@livestore/solid exec tsc -b ../../../tsconfig.emit.json` |
 | Run a focused package suite | `pnpm --dir packages/@livestore/cli exec vitest run --config vitest.config.ts` |
 | Build the representative web example | `pnpm --dir examples/web-todomvc-solid run build` |
+| Check generated files are current | `bun genie/generate.ts --check` |
 
 ## Optional Docker environment
 
@@ -54,6 +55,9 @@ It bind-mounts the checkout, so do not let host and container setup processes
 write the same checkout concurrently. Use a separate checkout when ownership
 would otherwise be ambiguous.
 
-Minimal Setup intentionally excludes generators, browser and Playwright tests,
-Expo native/runtime validation, release operations, and publication. Use
-[Full Setup](./full-setup.md) when work reaches those seams.
+Minimal Setup intentionally excludes generated-source regeneration, browser and
+Playwright tests, Expo native/runtime validation, release operations, and
+publication. Use [Full Setup](./full-setup.md) when work reaches those seams.
+Regenerating after a `.genie.ts` edit needs Full Setup; the read-only
+`bun genie/generate.ts --check` above works here and fails when committed
+outputs are stale.
