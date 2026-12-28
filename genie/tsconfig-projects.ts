@@ -13,6 +13,7 @@ import type { GenieOutput } from '../repos/livestore/genie/lib/core.ts'
 import testsIntegrationTsconfig from '../tests/integration/tsconfig.json.genie.ts'
 import testsScenariosTsconfig from '../tests/scenarios/tsconfig.json.genie.ts'
 import testsSyncProviderTsconfig from '../tests/sync-provider/tsconfig.json.genie.ts'
+import genieTsconfig from './tsconfig.json.genie.ts'
 
 export type RootTsconfigProject = {
   path: string
@@ -67,4 +68,11 @@ const workspaceTsconfigProject = (path: string): RootTsconfigProject => {
 
 export const rootWorkspaceTsconfigProjects = rootWorkspacePackagePaths.map(workspaceTsconfigProject)
 
-export const rootTsconfigProjects = rootWorkspaceTsconfigProjects
+/**
+ * Every project the root solution type-checks: the workspace packages plus the generator project
+ * (`genie/`), which is `noEmit` and therefore only referenced from `tsconfig.check.json`.
+ */
+export const rootTsconfigProjects: readonly RootTsconfigProject[] = [
+  ...rootWorkspaceTsconfigProjects,
+  { path: 'genie', tsconfig: genieTsconfig },
+]

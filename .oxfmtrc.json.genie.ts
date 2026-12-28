@@ -1,17 +1,9 @@
-import coreOxfmt from './repos/livestore/.oxfmtrc.json.genie.ts'
 import { oxfmtConfig } from './genie/repo.ts'
+import { baseOxfmtIgnorePatterns, livestoreOxfmtOptions } from './repos/livestore/.oxfmtrc.json.genie.ts'
 
-const { ignorePatterns: coreIgnorePatterns, ...coreOxfmtOptions } = coreOxfmt.data
-
-/**
- * Core's shared baseline ignores: everything up to its generated-manifest entries. The patterns
- * after that are core-repo paths (docs, Astro, Netlify) that do not exist here.
- */
-const baseOxfmtIgnorePatterns = coreIgnorePatterns.slice(0, coreIgnorePatterns.indexOf('**/tsconfig.*.json') + 1)
-
+/** Core's LiveStore formatting options and shared baseline ignores, plus contrib-local ignores. */
 export default oxfmtConfig({
-  ...coreOxfmtOptions,
-  printWidth: 120,
+  ...livestoreOxfmtOptions,
   ignorePatterns: [
     ...baseOxfmtIgnorePatterns,
     '**/node_modules/**',

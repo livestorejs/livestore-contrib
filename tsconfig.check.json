@@ -4,6 +4,9 @@
   "files": [],
   "references": [
     {
+      "path": "./genie"
+    },
+    {
       "path": "./packages/@livestore/adapter-expo"
     },
     {
