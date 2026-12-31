@@ -20,7 +20,7 @@ COPY . .
 RUN npm install --global "$(bun -e 'console.log(require("./package.json").packageManager)')"
 
 # The same host-native bootstrap owns tool checks, the core submodule check, and install.
-RUN ./scripts/minimal-setup.sh
+RUN ./scripts/bootstrap-minimal.sh
 
 RUN pnpm --dir packages/@livestore/solid exec tsc -b ../../../tsconfig.emit.json --pretty false
 
