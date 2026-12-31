@@ -32,7 +32,7 @@ Use Minimal Setup for ordinary host-native work. It requires Git, Bun, Node.js
 24, and the exact pnpm version pinned by `package.json`:
 
 ```bash
-./scripts/minimal-setup.sh
+./scripts/bootstrap-minimal.sh
 ```
 
 Use Full Setup (Nix + devenv) when the task needs generated sources, release

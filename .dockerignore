@@ -4,7 +4,7 @@
 node_modules
 .pnpm-home
 .pnpm-store
-# The core submodule is part of the build context (minimal-setup.sh needs it), minus its git
+# The core submodule is part of the build context (bootstrap-minimal.sh needs it), minus its git
 # pointer and local state.
 repos/livestore/.git
 repos/livestore/.devenv*

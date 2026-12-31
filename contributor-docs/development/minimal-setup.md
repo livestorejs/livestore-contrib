@@ -21,7 +21,7 @@ and exits before installation if the checkout does not meet these requirements.
 From a fresh, exclusively owned checkout:
 
 ```bash
-./scripts/minimal-setup.sh
+./scripts/bootstrap-minimal.sh
 ```
 
 The script verifies the toolchain, checks out the core git submodule at
@@ -47,7 +47,7 @@ the same image as an interactive shell without prescribing application ports:
 ```bash
 docker compose build
 LOCAL_UID="$(id -u)" LOCAL_GID="$(id -g)" docker compose run --rm dev
-./scripts/minimal-setup.sh
+./scripts/bootstrap-minimal.sh
 ```
 
 Compose maps the caller's numeric ownership and uses a temporary writable home.

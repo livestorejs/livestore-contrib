@@ -46,7 +46,7 @@ For the default host-native path, verify the prerequisites described in the
 Minimal Setup guide and run:
 
 ```bash
-./scripts/minimal-setup.sh
+./scripts/bootstrap-minimal.sh
 ```
 
 ## Release Surface
