@@ -10,9 +10,8 @@ or in real browser contexts and then be inspected in the artifact viewer.
 Prepare a fresh checkout from the repository root:
 
 ```sh
-git submodule update --init repos/livestore
-devenv shell
-devenv tasks run pnpm:install --mode before
+./scripts/bootstrap.sh          # core submodule + frozen install
+pnpm run setup:browsers         # Chromium, for the browser profile and viewer parity
 ```
 
 Run the default scenario:

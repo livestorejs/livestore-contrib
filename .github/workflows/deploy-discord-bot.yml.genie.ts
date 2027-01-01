@@ -3,8 +3,7 @@ import {
   checkoutStep,
   githubWorkflow,
   livestoreContribSetupStepsAfterCheckout,
-  nixDiagnosticsArtifactStep,
-  runDevenvTasksBefore,
+  runTask,
 } from '../../genie/repo.ts'
 
 // Pushes to main deploy staging only. Production requires an explicit dispatch
@@ -34,9 +33,9 @@ const deployJob = (stage: 'staging' | 'production') => ({
   },
   steps: [
     checkoutStep({ ref: '${{ github.sha }}' }),
-    { uses: 'actions/setup-node@v6', with: { 'node-version': '24', 'package-manager-cache': false } },
     ...(stage === 'staging'
       ? [
+          { uses: 'actions/setup-node@v6', with: { 'node-version': '24', 'package-manager-cache': false } },
           {
             name: 'Install standalone Discord bot dependencies',
             'working-directory': 'apps/discord-bot',
@@ -44,8 +43,9 @@ const deployJob = (stage: 'staging' | 'production') => ({
           },
         ]
       : [
+          // The contrib toolchain and workspace install, then the bot's own dependency graph.
           ...livestoreContribSetupStepsAfterCheckout,
-          { name: 'Install workspace dependencies', run: runDevenvTasksBefore('pnpm:install', 'discord-bot:install') },
+          { name: 'Install Discord bot dependencies', run: runTask('discord-bot:install') },
         ]),
     {
       name: 'Plan and enforce staging adoption gate',
@@ -75,11 +75,8 @@ const deployJob = (stage: 'staging' | 'production') => ({
         DISCORD_APPLICATION_ID: '${{ vars.DISCORD_APPLICATION_ID }}',
         CF_DEPLOY_STAGE: 'production',
       },
-      run: `set -euo pipefail
-DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false "\${DEVENV_BIN:?DEVENV_BIN not set}" shell --no-reload -- bash -euo pipefail -c '
-  cd apps/discord-bot
-  bash cf/scripts/remote.sh plan --stage production
-'`,
+      'working-directory': 'apps/discord-bot',
+      run: 'bash cf/scripts/remote.sh plan --stage production',
     },
     {
       name: 'Deploy approved staging plan',
@@ -111,11 +108,8 @@ DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false "\${DEVENV_BIN:?DEVENV_BIN not set}" 
         CF_DEPLOY_STAGE: 'production',
         AGENT_ACTION_APPROVAL: 'deploy',
       },
-      run: `set -euo pipefail
-DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false "\${DEVENV_BIN:?DEVENV_BIN not set}" shell --no-reload -- bash -euo pipefail -c '
-  cd apps/discord-bot
-  bash cf/scripts/remote.sh deploy --stage production --yes
-'`,
+      'working-directory': 'apps/discord-bot',
+      run: 'bash cf/scripts/remote.sh deploy --stage production --yes',
     },
     {
       name: 'Record deployed Cloudflare version',
@@ -164,12 +158,10 @@ node --input-type=module -e '
             run: 'node --experimental-strip-types cf/scripts/commands-sync.ts staging',
           }
         : {
+            'working-directory': 'apps/discord-bot',
             run: `set -euo pipefail
 echo "::add-mask::$ADMIN_TOKEN"
-DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false "\${DEVENV_BIN:?DEVENV_BIN not set}" shell --no-reload -- bash -euo pipefail -c '
-  cd apps/discord-bot
-  node --experimental-strip-types cf/scripts/commands-sync.ts "$STAGE"
-'`,
+node --experimental-strip-types cf/scripts/commands-sync.ts "$STAGE"`,
           }),
     },
     ...(stage === 'staging'
@@ -182,7 +174,6 @@ DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false "\${DEVENV_BIN:?DEVENV_BIN not set}" 
           },
         ]
       : []),
-    ...(stage === 'production' ? [nixDiagnosticsArtifactStep()] : []),
   ],
 })
 
@@ -211,10 +202,9 @@ export default githubWorkflow({
       },
     },
   },
-  permissions: { contents: 'read', 'id-token': 'write' }, // Cachix in the shared Nix setup.
+  permissions: { contents: 'read' },
   env: {
     CI: 'true',
-    FORCE_SETUP: '1',
   },
   jobs: {
     staging: deployJob('staging'),

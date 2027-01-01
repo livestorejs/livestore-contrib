@@ -6,30 +6,16 @@ name: rust
 on:
   push:
     branches: [main]
-    paths:
-      - rust/**
-      - .github/workflows/rust.yml*
-      - devenv.nix
-      - devenv.yaml
-      - devenv.lock
-      - repos/livestore
+    paths: [rust/**, .github/workflows/rust.yml*, repos/livestore]
   pull_request:
-    paths:
-      - rust/**
-      - .github/workflows/rust.yml*
-      - devenv.nix
-      - devenv.yaml
-      - devenv.lock
-      - repos/livestore
+    paths: [rust/**, .github/workflows/rust.yml*, repos/livestore]
   workflow_dispatch: {}
 
 permissions:
   contents: read
-  id-token: write
 
 env:
   CI: 'true'
-  FORCE_SETUP: '1'
 
 jobs:
   rust:
@@ -47,81 +33,47 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - # v3.24.1
-        name: Install Nix
-        uses: DeterminateSystems/determinate-nix-action@92957199488000b908fdad19f63711000965d8f3
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-            accept-flake-config = true
-            connect-timeout = 10
-            stalled-download-timeout = 60
-            download-attempts = 3
-            extra-substituters = 
-            extra-trusted-public-keys = 
-            access-tokens = github.com=${{ github.token }}
-            extra-substituters = https://cache.nixos.org
-            extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
-            ${{ runner.os == 'Linux' && 'sandbox = true' || '' }}
-            ${{ runner.os == 'Linux' && 'sandbox-fallback = false' || '' }}
-          summarize: true
       - name: Check out pinned core submodule
-        shell: bash
-        run: 'cd "${GITHUB_WORKSPACE:-$PWD}" && git submodule update --init --depth 1 repos/livestore'
-      - name: Prepare CI helper scripts
-        shell: bash
+        run: git submodule update --init --depth 1 repos/livestore
+      - # v4.4.0
+        name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - # v2.2.0
+        name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.4
+      - name: Install pnpm
         run: |
-          set -euo pipefail
-          scripts_src='repos/livestore/genie/ci-scripts'
-          scripts_dst='${{ runner.temp }}/composition-state/ci-runtime'
-          if [ ! -d "$scripts_src" ]; then
-            echo "::error::CI helper script directory is missing from the core submodule: $scripts_src"
-            exit 1
+          npm install --global --no-fund --no-audit "$(node -p "require('./package.json').packageManager")"
+          echo "PNPM_STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - # v6.1.0
+        name: Restore pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ env.PNPM_STORE_PATH }}
+          key: "pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/discord-bot/pnpm-lock.yaml') }}"
+          restore-keys: 'pnpm-store-${{ runner.os }}-'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Add workspace binaries to PATH
+        run: |
+          echo "$GITHUB_WORKSPACE/scripts/bin" >> "$GITHUB_PATH"
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Install Rust toolchain
+        working-directory: rust
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rm -rf "$scripts_dst"
-          mkdir -p "$scripts_dst"
-          cp -R "$scripts_src/." "$scripts_dst/"
-          rm -f "$scripts_dst"/*.genie.ts
-          chmod +x "$scripts_dst"/*.sh
-      - name: Use pinned devenv from lock
-        run: |
-          cd "${GITHUB_WORKSPACE:-$PWD}" && DEVENV_REV=$(jq -r .nodes.devenv.locked.rev 'devenv.lock')
-          if [ -z "$DEVENV_REV" ] || [ "$DEVENV_REV" = "null" ]; then
-            printf '::error::%s missing .nodes.devenv.locked.rev\n' 'devenv.lock'
-            exit 1
-          fi
-          echo "DEVENV_REV=$DEVENV_REV" >> "$GITHUB_ENV"
-          echo "Pinned devenv rev: $DEVENV_REV"
-        shell: bash
-      - name: Isolate pnpm state
-        shell: bash
-        run: |
-          cd "${GITHUB_WORKSPACE:-$PWD}" && set -euo pipefail
-          mkdir -p "${{ runner.temp }}/composition-state/pnpm-store-pure-v1" "${{ runner.temp }}/composition-state/pnpm-home" .devenv
-          member_store=.devenv/pnpm-store-pure-v1
-          if [ -L "$member_store" ]; then
-            if [ "$(readlink "$member_store")" != "${{ runner.temp }}/composition-state/pnpm-store-pure-v1" ]; then
-              echo "::error::owned member pnpm store symlink has the wrong target: $member_store" >&2
-              exit 1
-            fi
-          elif [ -e "$member_store" ]; then
-            echo "::error::refusing non-symlink owned member pnpm store path: $member_store" >&2
-            exit 1
-          else
-            ln -s "${{ runner.temp }}/composition-state/pnpm-store-pure-v1" "$member_store"
-          fi
-          echo "PNPM_STORE_DIR=${{ runner.temp }}/composition-state/pnpm-store-pure-v1" >> "$GITHUB_ENV"
-          echo "PNPM_CONFIG_STORE_DIR=${{ runner.temp }}/composition-state/pnpm-store-pure-v1" >> "$GITHUB_ENV"
-          echo "PNPM_HOME=${{ runner.temp }}/composition-state/pnpm-home" >> "$GITHUB_ENV"
-      - name: Resolve devenv
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          __genie_ci_retry_script='${{ runner.temp }}/composition-state/ci-runtime/run-with-nix-gc-race-retry.sh'
-          bash "$__genie_ci_retry_script" 'resolve devenv (devenv.lock)' 'cd "${GITHUB_WORKSPACE:-$PWD}" && '"'"'${{ runner.temp }}/composition-state/ci-runtime/resolve-devenv.sh'"'"' '"'"'devenv.lock'"'"''
-        shell: bash
+          rustup toolchain install
+          cargo --version
+      - name: Install libclang
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libclang-dev
       - name: Restore cargo cache
         uses: actions/cache@v4
         with:
@@ -129,33 +81,16 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: "cargo-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock') }}-${{ hashFiles('rust/Cargo.lock') }}"
-          restore-keys: "cargo-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock') }}-"
+          key: "cargo-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}-${{ hashFiles('rust/Cargo.lock') }}"
+          restore-keys: "cargo-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}-"
       - name: Check and lint
-        run: |
-          __genie_ci_retry_script='${{ runner.temp }}/composition-state/ci-runtime/run-with-nix-gc-race-retry.sh'
-          bash "$__genie_ci_retry_script" 'devenv tasks run rust:fmt rust:check rust:clippy rust:doc' 'cd "${GITHUB_WORKSPACE:-$PWD}" && if [ -n "${NIX_CONFIG:-}" ]; then NIX_CONFIG_WITH_APPEND=$(printf '"'"'%s\n%s'"'"' "$NIX_CONFIG" '"'"'restrict-eval = false'"'"'); else NIX_CONFIG_WITH_APPEND='"'"'restrict-eval = false'"'"'; fi; NIX_CONFIG="$NIX_CONFIG_WITH_APPEND" DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false ${PIPELINE_RUN_PREFIX:+$PIPELINE_RUN_PREFIX }"${DEVENV_BIN:?DEVENV_BIN not set}" tasks run rust:fmt rust:check rust:clippy rust:doc'
+        run: 'pnpm run rust:fmt && pnpm run rust:check && pnpm run rust:clippy && pnpm run rust:doc'
       - name: Test
-        run: |
-          __genie_ci_retry_script='${{ runner.temp }}/composition-state/ci-runtime/run-with-nix-gc-race-retry.sh'
-          bash "$__genie_ci_retry_script" 'devenv tasks run rust:test' 'cd "${GITHUB_WORKSPACE:-$PWD}" && if [ -n "${NIX_CONFIG:-}" ]; then NIX_CONFIG_WITH_APPEND=$(printf '"'"'%s\n%s'"'"' "$NIX_CONFIG" '"'"'restrict-eval = false'"'"'); else NIX_CONFIG_WITH_APPEND='"'"'restrict-eval = false'"'"'; fi; NIX_CONFIG="$NIX_CONFIG_WITH_APPEND" DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false ${PIPELINE_RUN_PREFIX:+$PIPELINE_RUN_PREFIX }"${DEVENV_BIN:?DEVENV_BIN not set}" tasks run rust:test'
+        run: 'pnpm run rust:test'
       - name: SQLite matches core wa-sqlite
-        run: |
-          __genie_ci_retry_script='${{ runner.temp }}/composition-state/ci-runtime/run-with-nix-gc-race-retry.sh'
-          bash "$__genie_ci_retry_script" 'devenv tasks run rust:sqlite-check' 'cd "${GITHUB_WORKSPACE:-$PWD}" && if [ -n "${NIX_CONFIG:-}" ]; then NIX_CONFIG_WITH_APPEND=$(printf '"'"'%s\n%s'"'"' "$NIX_CONFIG" '"'"'restrict-eval = false'"'"'); else NIX_CONFIG_WITH_APPEND='"'"'restrict-eval = false'"'"'; fi; NIX_CONFIG="$NIX_CONFIG_WITH_APPEND" DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false ${PIPELINE_RUN_PREFIX:+$PIPELINE_RUN_PREFIX }"${DEVENV_BIN:?DEVENV_BIN not set}" tasks run rust:sqlite-check'
+        run: 'pnpm run rust:sqlite-check'
       - name: Live tests against the pinned core sync-cf worker
-        run: |
-          __genie_ci_retry_script='${{ runner.temp }}/composition-state/ci-runtime/run-with-nix-gc-race-retry.sh'
-          bash "$__genie_ci_retry_script" 'devenv tasks run rust:test-live' 'cd "${GITHUB_WORKSPACE:-$PWD}" && if [ -n "${NIX_CONFIG:-}" ]; then NIX_CONFIG_WITH_APPEND=$(printf '"'"'%s\n%s'"'"' "$NIX_CONFIG" '"'"'restrict-eval = false'"'"'); else NIX_CONFIG_WITH_APPEND='"'"'restrict-eval = false'"'"'; fi; NIX_CONFIG="$NIX_CONFIG_WITH_APPEND" DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false ${PIPELINE_RUN_PREFIX:+$PIPELINE_RUN_PREFIX }"${DEVENV_BIN:?DEVENV_BIN not set}" tasks run rust:test-live'
-      - # v4.6.2
-        name: Upload Nix diagnostics artifact
-        if: failure() && env.NIX_STORE_DIAGNOSTICS_DIR != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: 'nix-store-diagnostics-${{ github.job }}-${{ runner.os }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}'
-          path: ${{ env.NIX_STORE_DIAGNOSTICS_DIR }}
-          if-no-files-found: ignore
-          retention-days: 14
+        run: 'pnpm run rust:test-live'
   examples:
     name: rust/examples
     runs-on:
@@ -171,81 +106,34 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - # v3.24.1
-        name: Install Nix
-        uses: DeterminateSystems/determinate-nix-action@92957199488000b908fdad19f63711000965d8f3
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-            accept-flake-config = true
-            connect-timeout = 10
-            stalled-download-timeout = 60
-            download-attempts = 3
-            extra-substituters = 
-            extra-trusted-public-keys = 
-            access-tokens = github.com=${{ github.token }}
-            extra-substituters = https://cache.nixos.org
-            extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
-            ${{ runner.os == 'Linux' && 'sandbox = true' || '' }}
-            ${{ runner.os == 'Linux' && 'sandbox-fallback = false' || '' }}
-          summarize: true
       - name: Check out pinned core submodule
-        shell: bash
-        run: 'cd "${GITHUB_WORKSPACE:-$PWD}" && git submodule update --init --depth 1 repos/livestore'
-      - name: Prepare CI helper scripts
-        shell: bash
+        run: git submodule update --init --depth 1 repos/livestore
+      - # v4.4.0
+        name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - # v2.2.0
+        name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.4
+      - name: Install pnpm
         run: |
-          set -euo pipefail
-          scripts_src='repos/livestore/genie/ci-scripts'
-          scripts_dst='${{ runner.temp }}/composition-state/ci-runtime'
-          if [ ! -d "$scripts_src" ]; then
-            echo "::error::CI helper script directory is missing from the core submodule: $scripts_src"
-            exit 1
+          npm install --global --no-fund --no-audit "$(node -p "require('./package.json').packageManager")"
+          echo "PNPM_STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - name: Install Rust toolchain
+        working-directory: rust
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rm -rf "$scripts_dst"
-          mkdir -p "$scripts_dst"
-          cp -R "$scripts_src/." "$scripts_dst/"
-          rm -f "$scripts_dst"/*.genie.ts
-          chmod +x "$scripts_dst"/*.sh
-      - name: Use pinned devenv from lock
-        run: |
-          cd "${GITHUB_WORKSPACE:-$PWD}" && DEVENV_REV=$(jq -r .nodes.devenv.locked.rev 'devenv.lock')
-          if [ -z "$DEVENV_REV" ] || [ "$DEVENV_REV" = "null" ]; then
-            printf '::error::%s missing .nodes.devenv.locked.rev\n' 'devenv.lock'
-            exit 1
-          fi
-          echo "DEVENV_REV=$DEVENV_REV" >> "$GITHUB_ENV"
-          echo "Pinned devenv rev: $DEVENV_REV"
-        shell: bash
-      - name: Isolate pnpm state
-        shell: bash
-        run: |
-          cd "${GITHUB_WORKSPACE:-$PWD}" && set -euo pipefail
-          mkdir -p "${{ runner.temp }}/composition-state/pnpm-store-pure-v1" "${{ runner.temp }}/composition-state/pnpm-home" .devenv
-          member_store=.devenv/pnpm-store-pure-v1
-          if [ -L "$member_store" ]; then
-            if [ "$(readlink "$member_store")" != "${{ runner.temp }}/composition-state/pnpm-store-pure-v1" ]; then
-              echo "::error::owned member pnpm store symlink has the wrong target: $member_store" >&2
-              exit 1
-            fi
-          elif [ -e "$member_store" ]; then
-            echo "::error::refusing non-symlink owned member pnpm store path: $member_store" >&2
-            exit 1
-          else
-            ln -s "${{ runner.temp }}/composition-state/pnpm-store-pure-v1" "$member_store"
-          fi
-          echo "PNPM_STORE_DIR=${{ runner.temp }}/composition-state/pnpm-store-pure-v1" >> "$GITHUB_ENV"
-          echo "PNPM_CONFIG_STORE_DIR=${{ runner.temp }}/composition-state/pnpm-store-pure-v1" >> "$GITHUB_ENV"
-          echo "PNPM_HOME=${{ runner.temp }}/composition-state/pnpm-home" >> "$GITHUB_ENV"
-      - name: Resolve devenv
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          __genie_ci_retry_script='${{ runner.temp }}/composition-state/ci-runtime/run-with-nix-gc-race-retry.sh'
-          bash "$__genie_ci_retry_script" 'resolve devenv (devenv.lock)' 'cd "${GITHUB_WORKSPACE:-$PWD}" && '"'"'${{ runner.temp }}/composition-state/ci-runtime/resolve-devenv.sh'"'"' '"'"'devenv.lock'"'"''
-        shell: bash
+          rustup toolchain install
+          cargo --version
+      - name: Install libclang
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libclang-dev
       - name: Restore cargo cache
         uses: actions/cache@v4
         with:
@@ -253,18 +141,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/examples/*/target
-          key: "cargo-examples-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock') }}-${{ hashFiles('rust/examples/*/Cargo.lock') }}"
-          restore-keys: "cargo-examples-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock') }}-"
+          key: "cargo-examples-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}-${{ hashFiles('rust/examples/*/Cargo.lock') }}"
+          restore-keys: "cargo-examples-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}-"
       - name: Check, lint and build the examples
-        run: |
-          __genie_ci_retry_script='${{ runner.temp }}/composition-state/ci-runtime/run-with-nix-gc-race-retry.sh'
-          bash "$__genie_ci_retry_script" 'devenv tasks run rust:examples' 'cd "${GITHUB_WORKSPACE:-$PWD}" && if [ -n "${NIX_CONFIG:-}" ]; then NIX_CONFIG_WITH_APPEND=$(printf '"'"'%s\n%s'"'"' "$NIX_CONFIG" '"'"'restrict-eval = false'"'"'); else NIX_CONFIG_WITH_APPEND='"'"'restrict-eval = false'"'"'; fi; NIX_CONFIG="$NIX_CONFIG_WITH_APPEND" DEVENV_TASK_PASSTHROUGH=1 DEVENV_TUI=false ${PIPELINE_RUN_PREFIX:+$PIPELINE_RUN_PREFIX }"${DEVENV_BIN:?DEVENV_BIN not set}" tasks run rust:examples'
-      - # v4.6.2
-        name: Upload Nix diagnostics artifact
-        if: failure() && env.NIX_STORE_DIAGNOSTICS_DIR != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: 'nix-store-diagnostics-${{ github.job }}-${{ runner.os }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}'
-          path: ${{ env.NIX_STORE_DIAGNOSTICS_DIR }}
-          if-no-files-found: ignore
-          retention-days: 14
+        run: 'pnpm run rust:examples'

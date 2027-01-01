@@ -1,0 +1,6 @@
+# The Rust client's toolchain (also used by the example workspaces under rust/examples). rustup
+# installs it on first use; CI runs `rustup toolchain install` in rust/.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

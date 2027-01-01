@@ -1,6 +1,7 @@
 services:
   dev:
-    # Bind the source directly: use a separate checkout so host and container never compete for it.
+    # Build the same known-good toolchain that CI verifies. Bind the source directly: use a separate
+    # checkout so host and container never compete for it.
     build: .
     working_dir: /workspace
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-100}"

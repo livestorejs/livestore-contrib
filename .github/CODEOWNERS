@@ -3,9 +3,8 @@
 # since GitHub does not let a PR author approve their own PR.
 /.github/ @schickling @bohdanbirdie @schickling-assistant
 /genie/ @schickling @bohdanbirdie @schickling-assistant
-/devenv.lock @schickling @bohdanbirdie @schickling-assistant
-/devenv.nix @schickling @bohdanbirdie @schickling-assistant
-/devenv.yaml @schickling @bohdanbirdie @schickling-assistant
+/scripts/ @schickling @bohdanbirdie @schickling-assistant
+/.githooks/ @schickling @bohdanbirdie @schickling-assistant
 /.gitmodules @schickling @bohdanbirdie @schickling-assistant
 /repos/livestore @schickling @bohdanbirdie @schickling-assistant
 /release/ @schickling @bohdanbirdie @schickling-assistant

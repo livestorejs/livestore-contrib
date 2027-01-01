@@ -12,8 +12,9 @@ scenario. Its dependency preparation commit updates the core pin and generated
 workspace manifests to Effect 4.0.0. This is a test environment, not a separately
 validated repository-wide dependency upgrade for landing.
 
-Use Node 24, the pinned pnpm, and the Full Setup described in the contributor
-guide for browser support. The original environment used Node 24.13.1,
+Use the setup described in the contributor guide
+(`contributor-docs/development/setup.md`) and `pnpm run setup:browsers` for
+browser support. The original environment used Node 24.13.1,
 pnpm 12.7.0, Playwright 1.63.0 / Chromium 1243 on an Apple M1 Pro.
 Run from the contrib checkout root; do not run in the core repository root.
 The two commits must be available in the materialized core Git repository:

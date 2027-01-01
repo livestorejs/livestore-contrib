@@ -166,10 +166,12 @@ pnpm --dir tests/scenarios exec vitest run src/profiles/browser/profile.test.ts
 pnpm --dir tests/scenarios exec tsc --noEmit -p tsconfig.json
 ```
 
-Repository-level task equivalents install their prerequisites automatically:
+Repository-level task equivalents (root `package.json` scripts; browser runs need
+`pnpm run setup:browsers` once):
 
 ```sh
-devenv tasks run test:scenarios --mode before
-devenv tasks run test:scenarios:viewer-build --mode before
-devenv tasks run test:scenarios:viewer-parity --mode before
+pnpm run test:scenarios
+pnpm run test:scenarios:viewer-build
+pnpm run test:scenarios:viewer-parity
+pnpm run ci:scenarios   # everything the pr/scenarios CI job runs
 ```

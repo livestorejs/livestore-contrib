@@ -45,7 +45,9 @@ _tmp*
 .tanstack
 .output
 
+# Retired devenv state; may linger in older checkouts.
 .devenv*
+/.git-hooks/
 .pre-commit-config.yaml
 
 # Task context files

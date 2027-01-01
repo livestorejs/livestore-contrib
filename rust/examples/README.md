@@ -23,7 +23,7 @@ All three are TodoMVC on the `livestore-todomvc` schema, so they sync with core'
    data in `.data/<app>`. Override with `STORE`, `URL`, `DATA` or `CLIENT` (a second client
    of the same app, for example `CLIENT=2 ./run-tui.sh`).
 
-Checks: `devenv tasks run rust:examples` (format and clippy for each example).
+Checks: `pnpm run rust:examples` (format and clippy for each example).
 
 ## `todo-tui`: terminal TodoMVC
 

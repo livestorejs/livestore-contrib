@@ -17,6 +17,6 @@ import { runGenie } from '../repos/livestore/genie/lib/runner.ts'
 await runGenie({
   root: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   check: process.argv.includes('--check'),
-  regenerateHint: 'devenv tasks run genie:run',
+  regenerateHint: 'pnpm run genie',
   extraSkippedDirs: ['target'],
 })
