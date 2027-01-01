@@ -4,7 +4,7 @@
 node_modules
 .pnpm-home
 .pnpm-store
-# The core submodule is part of the build context (bootstrap-minimal.sh needs it), minus its git
+# The core submodule is part of the build context (scripts/bootstrap.sh needs it), minus its git
 # pointer and local state.
 repos/livestore/.git
 repos/livestore/.devenv*
@@ -15,6 +15,8 @@ repos/livestore/**/node_modules
 !repos/livestore/packages/@livestore/wa-sqlite/dist
 !repos/livestore/packages/@livestore/wa-sqlite/dist/**
 **/*.tsbuildinfo
+# Cargo build output of the Rust client and its examples.
+**/target
 tmp*
 *.log
 *.db

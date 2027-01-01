@@ -95,8 +95,8 @@ GITHUB_SHA=816c2a1d563ecfe15c200ad39f2ea0101914ecee \
 ```
 
 For process or browser promotion, replace `--profile in-process` with `process`
-or `browser`. Browser runs in this worktree use the devenv-pinned Playwright
-browsers.
+or `browser`. Browser runs in this worktree used the (since retired) devenv-pinned
+Playwright browsers; run `pnpm run setup:browsers` first today.
 
 ### Minimized scenario
 

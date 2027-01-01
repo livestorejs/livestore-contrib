@@ -19,8 +19,8 @@ Core LiveStore packages are consumed from the pinned core git submodule at
 ## Rust Client
 
 [`rust/`](./rust/README.md) holds an experimental native Rust LiveStore client
-(a Cargo workspace, outside the pnpm workspace). It builds and tests inside
-`devenv shell` with `devenv tasks run check:rust`.
+(a Cargo workspace, outside the pnpm workspace). It builds and tests with
+`pnpm run check:rust`; rustup installs the toolchain `rust/rust-toolchain.toml` pins.
 
 ## Scenario Verification
 
@@ -32,22 +32,19 @@ run or author a scenario, and inspect the result.
 
 ## Development
 
-Choose the smallest setup that covers the work. The core
+There is one setup: Node.js 24, Bun (the version in `.bun-version`), and the
+exact pnpm version declared by `package.json#packageManager`. The core
 [developer-environment spec](https://github.com/livestorejs/livestore/blob/main/context/03-delivery/01-composition/01-developer-environment/spec.md)
-and [requirements R02-R06](https://github.com/livestorejs/livestore/blob/main/context/03-delivery/01-composition/01-developer-environment/requirements.md#requirements)
-define the shared boundary.
-
-| Setup | Use it for | Start here |
-| --- | --- | --- |
-| Minimal Setup | Ordinary TypeScript, package tests, and web or Worker builds | [Minimal Setup guide](./contributor-docs/development/minimal-setup.md) |
-| Full Setup (Nix + devenv) | Generators, browsers, native platforms, releases, and repository-wide checks | [Full Setup guide](./contributor-docs/development/full-setup.md) |
-
-For the default host-native path, verify the prerequisites described in the
-Minimal Setup guide and run:
+defines the shared contract. Then run:
 
 ```bash
-./scripts/bootstrap-minimal.sh
+./scripts/bootstrap.sh
 ```
+
+Every task, locally and in CI, is a root `package.json` script
+(`pnpm run check`, `pnpm run test:unit`, `pnpm run check:all`, ...). The
+[setup guide](./contributor-docs/development/setup.md) lists the tasks and the
+few extra tools some of them need.
 
 ## Release Surface
 

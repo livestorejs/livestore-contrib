@@ -155,8 +155,9 @@ Set these non-secret GitHub **environment variables**:
 | `production` | `DISCORD_APPLICATION_ID`    | `1553674978757451776`                                                          |
 
 Staging CI installs only the Discord bot's standalone pnpm workspace with
-Node.js 24. Production CI uses the full devenv setup and installs both the root
-workspace (`pnpm:install`) and the bot workspace (`discord-bot:install`).
+Node.js 24. Production CI uses the full contrib setup (Node, Bun, pnpm and a
+frozen root workspace install) and then installs the bot workspace
+(`pnpm run discord-bot:install`).
 
 The job derives `RELEASE_ID` from `github.sha`, sets `CF_DEPLOY_STAGE=production`
 on production plan and deploy steps and `AGENT_ACTION_APPROVAL=deploy` on the

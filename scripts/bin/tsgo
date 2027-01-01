@@ -1,0 +1,11 @@
+#!/bin/sh
+# `tsgo` for scripts that call it by name (the Discord bot's `check:effect`,
+# `release/simulate-publish.mjs`): Effect's patched tsgo from the root `@effect/tsgo`
+# devDependency, resolved from the workspace root where the TypeScript binary it patches lives.
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+if [ ! -x "$root/node_modules/.bin/effect-tsgo" ]; then
+  echo 'tsgo: effect-tsgo is not installed; run ./scripts/bootstrap.sh' >&2
+  exit 127
+fi
+exe=$(cd "$root" && node_modules/.bin/effect-tsgo get-exe-path)
+exec "$exe" "$@"

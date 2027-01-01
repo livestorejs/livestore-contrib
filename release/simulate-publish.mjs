@@ -285,8 +285,8 @@ if (errors.length > 0) {
  *
  * `captureOnFailure` swaps stdout/stderr to pipes and re-emits them next to the thrown error.
  * Use it where the child's diagnostics are the whole story and would otherwise be separated
- * from the failure: devenv's task runner re-emits a failed task's output non-chronologically,
- * so the Node crash trace can land hundreds of lines *before* the cause that produced it, and
+ * from the failure: a task runner that buffers output (as the retired devenv runner did) can
+ * re-emit it non-chronologically, so a crash trace lands far from the cause that produced it, and
  * `execFileSync` with `stdio: 'inherit'` always reports `stdout: null, stderr: null` on the
  * error object regardless of what the child printed. Together those read as "no output at all".
  *
@@ -295,7 +295,7 @@ if (errors.length > 0) {
  */
 const run = (command, args, options = {}) => {
   const { captureOnFailure = false, ...execOptions } = options
-  const base = { cwd: rootDir, env: { ...process.env, DEVENV_TASK_PASSTHROUGH: '1' } }
+  const base = { cwd: rootDir, env: process.env }
 
   if (captureOnFailure === false) {
     return execFileSync(command, args, { ...base, stdio: 'inherit', ...execOptions })
@@ -429,7 +429,7 @@ const restoreManifestRewrites = () => {
 }
 
 const restoreGeneratedFiles = () => {
-  const env = { ...process.env, DEVENV_TASK_PASSTHROUGH: '1' }
+  const env = { ...process.env }
   delete env.LIVESTORE_RELEASE_VERSION
   execFileSync('bun', ['genie/generate.ts'], {
     cwd: rootDir,

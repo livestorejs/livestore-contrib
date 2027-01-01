@@ -21,25 +21,29 @@ Porting references: [`contributor-docs/rust/`](../contributor-docs/rust).
 
 ## Setup
 
-Run everything from the contrib root inside `devenv shell`. It pins the Rust toolchain and provides
-libiconv (macOS linking). Some tests read files from the pinned core submodule
-(`repos/livestore`), so check it out first:
+Install [rustup](https://rustup.rs); `rust/rust-toolchain.toml` pins the toolchain (1.99.1 with clippy
+and rustfmt), which rustup installs on first use in `rust/`. rusqlite's `session` feature generates
+SQLite bindings with bindgen, which needs libclang (Linux: `libclang-dev`; macOS: the Xcode Command Line
+Tools, which also provide libiconv for linking). The SQLite check and live tests also use Python 3.
+Some tests read files from the pinned core submodule (`repos/livestore`), so set up the checkout first:
 
 ```bash
-devenv tasks run submodule:init --mode before   # git submodule update --init repos/livestore
-devenv tasks run pnpm:install --mode before     # only for live tests and the TS scripts
+./scripts/bootstrap.sh   # core submodule + workspace install (the install is only for live tests and the TS scripts)
 ```
 
 ## Tests
 
 ```bash
-devenv tasks run check:rust --mode before   # all of the below
-devenv tasks run rust:check                 # cargo check
-devenv tasks run rust:clippy                # clippy, warnings are errors
-devenv tasks run rust:doc                   # cargo doc, warnings are errors
-devenv tasks run rust:test                  # unit, fixture, mock- and fake-backend tests; live tests skip
-devenv tasks run rust:test-live             # starts wrangler on a free port, runs the live tests, stops it
-rust/scripts/test-live.sh --test e2e_ts     # only the Rust <-> TypeScript test
+pnpm run check:rust                      # all of the below
+pnpm run rust:fmt                        # cargo fmt --check
+pnpm run rust:check                      # cargo check
+pnpm run rust:clippy                     # clippy, warnings are errors
+pnpm run rust:doc                        # cargo doc, warnings are errors
+pnpm run rust:test                       # unit, fixture, mock- and fake-backend tests; live tests skip
+pnpm run rust:sqlite-check               # rusqlite's SQLite build matches core's wa-sqlite build
+pnpm run rust:test-live                  # starts wrangler on a free port, runs the live tests, stops it
+pnpm run rust:examples                   # fmt and clippy for each example workspace
+rust/scripts/test-live.sh --test e2e_ts  # only the Rust <-> TypeScript test
 ```
 
 The live tests run against the sync worker of the pinned core
@@ -48,7 +52,7 @@ the TodoMVC schema in a temp dir with links to the installed core packages, beca
 directories are not contrib workspace members.
 
 `check:rust` is separate from `check:all`; CI runs it in `.github/workflows/rust.yml` on changes under
-`rust/`, the devenv files, or the core submodule pin.
+`rust/` (including `rust/rust-toolchain.toml`) or the core submodule pin.
 
 ## Parity with the TypeScript tests
 

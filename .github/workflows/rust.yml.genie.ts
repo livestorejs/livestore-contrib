@@ -2,24 +2,23 @@ import {
   bashShellDefaults,
   githubWorkflow,
   livestoreContribSetupSteps,
+  livestoreContribToolchainSteps,
   namespaceRunner,
-  nixDiagnosticsArtifactStep,
-  runDevenvTasksBefore,
+  runTask,
+  rustToolchainSteps,
 } from '../../genie/repo.ts'
 
-// The toolchain comes from devenv and the build reads the pinned core, so those inputs trigger it too.
+// The toolchain is pinned by rust/rust-toolchain.toml (under rust/**) and the build reads the pinned
+// core, so those inputs trigger it too.
 const paths = [
   'rust/**',
   '.github/workflows/rust.yml*',
-  'devenv.nix',
-  'devenv.yaml',
-  'devenv.lock',
   // The core submodule pin (a gitlink change shows up as this path).
   'repos/livestore',
 ]
 
-// Cached build scripts embed Nix runtime paths; even fallback restores must use the same toolchain.
-const toolchainHash = "${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock') }}"
+// Build outputs are toolchain-specific; a toolchain bump starts a fresh cache.
+const toolchainHash = "${{ hashFiles('rust/rust-toolchain.toml') }}"
 
 export default githubWorkflow({
   name: 'rust',
@@ -28,10 +27,9 @@ export default githubWorkflow({
     pull_request: { paths },
     workflow_dispatch: {},
   },
-  permissions: { contents: 'read', 'id-token': 'write' },
+  permissions: { contents: 'read' },
   env: {
     CI: 'true',
-    FORCE_SETUP: '1',
   },
   jobs: {
     rust: {
@@ -40,7 +38,9 @@ export default githubWorkflow({
       'timeout-minutes': 60,
       defaults: bashShellDefaults,
       steps: [
+        // The live tests and the SQLite check use the workspace install (wrangler, bun scripts).
         ...livestoreContribSetupSteps,
+        ...rustToolchainSteps,
         {
           name: 'Restore cargo cache',
           uses: 'actions/cache@v4',
@@ -50,11 +50,13 @@ export default githubWorkflow({
             'restore-keys': `cargo-\${{ runner.os }}-${toolchainHash}-`,
           },
         },
-        { name: 'Check and lint', run: runDevenvTasksBefore('rust:fmt', 'rust:check', 'rust:clippy', 'rust:doc') },
-        { name: 'Test', run: runDevenvTasksBefore('rust:test') },
-        { name: 'SQLite matches core wa-sqlite', run: runDevenvTasksBefore('rust:sqlite-check') },
-        { name: 'Live tests against the pinned core sync-cf worker', run: runDevenvTasksBefore('rust:test-live') },
-        nixDiagnosticsArtifactStep(),
+        {
+          name: 'Check and lint',
+          run: ['rust:fmt', 'rust:check', 'rust:clippy', 'rust:doc'].map((task) => runTask(task)).join(' && '),
+        },
+        { name: 'Test', run: runTask('rust:test') },
+        { name: 'SQLite matches core wa-sqlite', run: runTask('rust:sqlite-check') },
+        { name: 'Live tests against the pinned core sync-cf worker', run: runTask('rust:test-live') },
       ],
     },
     examples: {
@@ -63,7 +65,9 @@ export default githubWorkflow({
       'timeout-minutes': 60,
       defaults: bashShellDefaults,
       steps: [
-        ...livestoreContribSetupSteps,
+        // The examples need no workspace install.
+        ...livestoreContribToolchainSteps,
+        ...rustToolchainSteps,
         {
           name: 'Restore cargo cache',
           uses: 'actions/cache@v4',
@@ -73,8 +77,7 @@ export default githubWorkflow({
             'restore-keys': `cargo-examples-\${{ runner.os }}-${toolchainHash}-`,
           },
         },
-        { name: 'Check, lint and build the examples', run: runDevenvTasksBefore('rust:examples') },
-        nixDiagnosticsArtifactStep(),
+        { name: 'Check, lint and build the examples', run: runTask('rust:examples') },
       ],
     },
   },

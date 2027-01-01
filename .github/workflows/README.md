@@ -9,12 +9,22 @@ Primary pull request validation for the contrib workspace. The stable checks
 are `pr/minimal-dev`, `pr/quality`, `pr/types`,
 `pr/packages`, `pr/examples-build`, `pr/node`, and `release-surface`.
 
+Jobs install Node 24, Bun (`.bun-version`) and the exact pnpm from
+`package.json#packageManager`, restore a cached pnpm store, check out the core
+submodule, run a frozen install, and then run the same root `package.json`
+script a contributor runs (`pnpm run ci:quality`, ...). `pr/minimal-dev` builds
+the Dockerfile's cold-start oracle. Only `pr/packages` installs Nix, for
+`discord-bot:nix:check` (the Discord bot's package flake); `pr/scenarios`
+installs Playwright's Chromium.
+
 ## `rust.yml`
 
-Validates the Rust client in `rust/`: `rust:check`, `rust:clippy`, `rust:doc`,
-`rust:test`, and `rust:test-live` (against the pinned core's sync-cf worker). It runs only
-when `rust/`, its own workflow files, the devenv files, or the core submodule pin
-change, and is not a required check. A second job, `rust/examples`, runs
+Validates the Rust client in `rust/`: `rust:fmt`, `rust:check`, `rust:clippy`,
+`rust:doc`, `rust:test`, `rust:sqlite-check`, and `rust:test-live` (against the
+pinned core's sync-cf worker). It installs the toolchain `rust/rust-toolchain.toml`
+pins with `rustup toolchain install`, plus `libclang-dev` for bindgen. It runs only
+when `rust/`, its own workflow files, or the core submodule pin change, and is not
+a required check. A second job, `rust/examples`, runs
 `rust:examples` on the example workspaces in `rust/examples/`, so the
 examples' UI dependencies stay out of the client job.
 

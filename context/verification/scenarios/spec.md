@@ -322,10 +322,12 @@ viewer is replay-only today; live streaming/control is tracked in
 
 ## Task and CI Surface
 
-Devenv supplies `scenario:run`, `scenario:viewer`, and `scenario:storybook` for
-interactive use plus `test:scenarios`, viewer/Storybook build tasks, and the
-Playwright parity task. The dedicated required `pr/scenarios` job runs the full
-aggregate with browsers supplied by the pinned Playwright devenv input.
+Root `package.json` scripts supply `scenario:run`, `scenario:viewer`, and
+`scenario:storybook` for interactive use plus `test:scenarios`, viewer/Storybook
+build tasks, the Playwright parity task, and the `ci:scenarios` aggregate. The
+dedicated required `pr/scenarios` job runs that aggregate after installing the
+Chromium revision of the lockfile-pinned Playwright (`pnpm run setup:browsers`
+locally).
 `tests/scenarios` is included in lint, root workspace, TypeScript references,
 workspace-shape enforcement, and lockfile generation (LSC.VER.SCEN-R07).
 The required aggregate uses only local backend realizations; real Cloudflare

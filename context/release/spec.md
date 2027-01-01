@@ -90,7 +90,7 @@ For a hypothetical release that is not on npm yet, run:
 
 ```sh
 LIVESTORE_RELEASE_VERSION=0.5.0 LIVESTORE_CORE_RELEASE_VERSION=0.5.0 \
-  devenv tasks run release:stable:dryrun
+  pnpm run release:stable:dryrun
 ```
 
 This reuses the snapshot runner's `--dry-run` packing/building/publish simulation

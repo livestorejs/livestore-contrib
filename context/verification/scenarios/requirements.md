@@ -91,9 +91,9 @@ realization choices, and gaps for the private
   sampled correlation into exact Event lineage. The viewer never inspects or
   mutates participants directly; headless execution remains authoritative.
 - **LSC.VER.SCEN-R07 Explicit local and CI verification surface:** Generated
-  workspace and TypeScript composition register `tests/scenarios`; devenv
-  provides runner, viewer, Storybook, build, and parity tasks with pinned
-  browser support; CI has a dedicated required Scenario job covering the
+  workspace and TypeScript composition register `tests/scenarios`; root
+  `package.json` tasks provide runner, viewer, Storybook, build, and parity with
+  pinned browser support; CI has a dedicated required Scenario job covering the
   runner suites and both viewer builds/parity.
 - **LSC.VER.SCEN-R08 Explicit Scenario promotion lifecycle:** Generated cases,
   investigation controls, and reductions begin in a Git-ignored local source

@@ -233,7 +233,7 @@ const assertCoreDependenciesInstalled = async (args: {
   }
   if (missing.length > 0) {
     throw new Error(
-      `The selected LiveStore worktree is not installed (${missing.join(', ')}). Run its pinned pnpm install/devenv setup, then retry --core-path.`,
+      `The selected LiveStore worktree is not installed (${missing.join(', ')}). Run its pinned pnpm install (./scripts/bootstrap.sh), then retry --core-path.`,
     )
   }
 }

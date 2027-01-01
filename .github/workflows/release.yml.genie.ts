@@ -3,13 +3,11 @@ import {
   bashShellDefaults,
   githubWorkflow,
   livestoreContribSetupSteps,
+  livestoreContribSetupStepsAfterCheckout,
   namespaceRunner,
-  nixDiagnosticsArtifactStep,
-  runDevenvTasksBefore,
+  runTask,
 } from '../../genie/repo.ts'
 import { prSnapshotForeignEventGuard, prSnapshotReleaseJobs } from '../../repos/livestore/genie/lib/pr-snapshot.ts'
-
-const withNixDiagnosticsOnFailure = (steps: unknown[]) => [...steps, nixDiagnosticsArtifactStep()]
 
 const prSnapshot = prSnapshotReleaseJobs({
   // Q415: hosted under the Q423 exception until 2026-12-31; moves to a fleet profile on admission.
@@ -84,7 +82,6 @@ export default githubWorkflow({
 
   env: {
     CI: 'true',
-    FORCE_SETUP: '1',
   },
 
   jobs: {
@@ -96,13 +93,13 @@ export default githubWorkflow({
       if: prSnapshotForeignEventGuard,
       'runs-on': namespaceRunner('${{ github.run_id }}'),
       defaults: bashShellDefaults,
-      steps: withNixDiagnosticsOnFailure([
+      steps: [
         ...livestoreContribSetupSteps,
         {
           name: 'Validate release surface',
-          run: runDevenvTasksBefore('release:surface:check'),
+          run: runTask('release:surface:check'),
         },
-      ]),
+      ],
     },
 
     'publish-snapshot-version': {
@@ -113,7 +110,7 @@ export default githubWorkflow({
         'id-token': 'write',
       },
       defaults: bashShellDefaults,
-      steps: withNixDiagnosticsOnFailure([
+      steps: [
         {
           name: 'Checkout',
           uses: 'actions/checkout@v4',
@@ -121,7 +118,7 @@ export default githubWorkflow({
             ref: '${{ github.event.workflow_run.head_sha || github.sha }}',
           },
         },
-        ...livestoreContribSetupSteps.slice(1),
+        ...livestoreContribSetupStepsAfterCheckout,
         {
           name: 'Select snapshot versions',
           run: `set -euo pipefail
@@ -134,9 +131,9 @@ echo "LIVESTORE_RELEASE_VERSION=0.0.0-snapshot-$core_sha.$contrib_sha" >> "$GITH
         },
         {
           name: 'Publish contrib snapshot version',
-          run: runDevenvTasksBefore('release:snapshot:git-sha'),
+          run: runTask('release:snapshot:git-sha'),
         },
-      ]),
+      ],
     },
 
     ...Object.fromEntries(
@@ -157,7 +154,7 @@ echo "LIVESTORE_RELEASE_VERSION=0.0.0-snapshot-$core_sha.$contrib_sha" >> "$GITH
               'id-token': 'write',
             },
             defaults: bashShellDefaults,
-            steps: withNixDiagnosticsOnFailure([
+            steps: [
               {
                 name: 'Checkout',
                 uses: 'actions/checkout@v4',
@@ -177,7 +174,7 @@ semver_pattern='^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)${channel ==
 [[ "$CONTRIB_VERSION" =~ $semver_pattern ]]
 test "$CONTRIB_VERSION" = "$CORE_VERSION"`,
               },
-              ...livestoreContribSetupSteps.slice(1),
+              ...livestoreContribSetupStepsAfterCheckout,
               {
                 name: `Publish matching contrib ${channel} version`,
                 env: {
@@ -185,7 +182,7 @@ test "$CONTRIB_VERSION" = "$CORE_VERSION"`,
                   LIVESTORE_RELEASE_VERSION: '${{ inputs.contrib_version }}',
                   LIVESTORE_RELEASE_MANIFEST: '${{ runner.temp }}/' + channel + '-release-manifest.json',
                 },
-                run: runDevenvTasksBefore(`release:${channel}`),
+                run: runTask(`release:${channel}`),
               },
               {
                 id: 'upload-release-manifest',
@@ -217,7 +214,7 @@ test "$CONTRIB_VERSION" = "$CORE_VERSION"`,
   echo "- Manifest artifact: $ARTIFACT_URL"
 } >> "$GITHUB_STEP_SUMMARY"`,
               },
-            ]),
+            ],
           },
         ]
       }),
